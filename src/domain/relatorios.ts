@@ -38,6 +38,7 @@ export const RELATORIOS = [
   { id: 'planejado', titulo: 'Planejado × realizado', desc: 'Por fazenda (com obstáculos) e por semana contra a meta', usaPeriodo: true },
   { id: 'clima', titulo: 'Histórico de condições climáticas', desc: 'Leituras de campo com avaliação contra os limites', usaPeriodo: true },
   { id: 'paradas', titulo: 'Relatório de paradas', desc: 'Cada interrupção e o total por motivo', usaPeriodo: true },
+  { id: 'registros', titulo: 'Registros de aplicação (base completa)', desc: 'Cada voo com dia, turno, horários, tempos e área; cada parada; dias sem aplicação. Para análises no Excel', usaPeriodo: true },
   { id: 'evolucao', titulo: 'Evolução da campanha', desc: 'Área por dia, acumulado, meta e percentual executado', usaPeriodo: true },
   { id: 'tecnico', titulo: 'Relatório técnico da aplicação', desc: 'Documento completo de uma operação (para fiscalização)', usaPeriodo: false },
 ] as const;
@@ -349,6 +350,47 @@ function relParadas(c: Ctx): Relatorio {
   return r;
 }
 
+// ---------------- 7b. Registros (base completa, uma linha por registro) ----------------
+const DIAS_SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const diaSemana = (d: string) => DIAS_SEM[new Date(`${d}T12:00:00Z`).getUTCDay()];
+function relRegistros(c: Ctx): Relatorio {
+  const { ds, f, idx } = c; const n = nomes(ds);
+  const r = base(c, 'registros', 'Registros de aplicação (base completa)');
+  const ops = filtrarOperacoes(ds, f, idx).sort((a, b) => (a.data + a.horaInicio).localeCompare(b.data + b.horaInicio));
+  const secO: Secao = { titulo: 'Operações', colunas: [
+    { titulo: 'Data', tipo: 'data' }, { titulo: 'Dia da semana', tipo: 'texto' }, { titulo: 'Turno', tipo: 'texto' }, { titulo: 'Líder', tipo: 'texto' },
+    { titulo: 'Início', tipo: 'texto' }, { titulo: 'Fim', tipo: 'texto' }, { titulo: 'Duração total', tipo: 'min', total: 'soma' }, { titulo: 'Tempo efetivo', tipo: 'min', total: 'soma' },
+    { titulo: 'Tempo parado', tipo: 'min', total: 'soma' }, { titulo: 'Tempo em voo (KML)', tipo: 'min', total: 'soma' }, { titulo: 'Área (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'ha/h efetivo', tipo: 'hah' },
+    { titulo: 'Aeronave', tipo: 'texto' }, { titulo: 'Operador', tipo: 'texto' }, { titulo: 'OS', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'Campanha', tipo: 'texto' },
+    { titulo: 'Talhões', tipo: 'texto' }, { titulo: 'Status', tipo: 'texto' }, { titulo: 'Cargas (KML)', tipo: 'int', total: 'soma' }, { titulo: 'Volume (L, KML)', tipo: 'num', casas: 0, total: 'soma' }, { titulo: 'Observações', tipo: 'texto' },
+  ], linhas: ops.map((o) => {
+    const t = temposOperacao(o, idx); const area = areaOperacao(o);
+    return [o.data, diaSemana(o.data), n.turno(o.turnoId), n.pessoa(o.liderId), o.horaInicio, o.horaFim ?? 'em aberto', t.total, t.efetivo, t.parado, o.voo?.tempoVooMin ?? null, area,
+      t.efetivo > 0 ? produtividadeEfetiva(area, t.efetivo) : null, n.aeronave(o.aeronaveId), n.pessoa(o.pilotoId), n.os(o.osId), n.fazendaDaOS(o.osId), n.campanha(o.campanhaId),
+      o.itens.map((i) => n.talhao(i.talhaoId)).join(', '), STATUS_OP[o.status] ?? o.status, o.voo?.cargas ?? null, o.voo?.volumeL ?? null,
+      [o.observacoesTecnicas, o.observacoesOperador].filter(Boolean).join(' | ')];
+  }) };
+  totalizar(secO);
+  const opPor = new Map(ops.map((o) => [o.id, o]));
+  const ps = ds.paradas.filter((p) => opPor.has(p.operacaoId)).sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const secP: Secao = { titulo: 'Paradas', colunas: [{ titulo: 'Data', tipo: 'data' }, { titulo: 'Dia da semana', tipo: 'texto' }, { titulo: 'Turno', tipo: 'texto' }, { titulo: 'Início', tipo: 'texto' }, { titulo: 'Fim', tipo: 'texto' }, { titulo: 'Duração', tipo: 'min', total: 'soma' }, { titulo: 'Motivo', tipo: 'texto' }, { titulo: 'Climática', tipo: 'texto' }, { titulo: 'Aeronave', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'Observação', tipo: 'texto' }],
+    linhas: ps.map((p) => { const op = opPor.get(p.operacaoId)!; const d = p.inicio.slice(0, 10); return [d, diaSemana(d), n.turno(op.turnoId), p.inicio.slice(11, 16), p.fim ? p.fim.slice(11, 16) : 'em aberto', duracaoParadaMin(p), p.motivo, MOTIVOS_CLIMATICOS.includes(p.motivo) ? 'Sim' : 'Não', n.aeronave(op.aeronaveId), n.fazendaDaOS(op.osId), p.observacoes ?? '']; }) };
+  totalizar(secP);
+  const dps = (ds.diasParados ?? []).filter((d) => d.data >= f.de && d.data <= f.ate && (!f.campanhaId || !d.campanhaIds.length || d.campanhaIds.includes(f.campanhaId)) && (!f.turnoId || !d.turnoId || d.turnoId === f.turnoId)).sort((a, b) => a.data.localeCompare(b.data));
+  const secD: Secao = { titulo: 'Dias sem aplicação', colunas: [{ titulo: 'Data', tipo: 'data' }, { titulo: 'Dia da semana', tipo: 'texto' }, { titulo: 'Turno', tipo: 'texto' }, { titulo: 'Motivo', tipo: 'texto' }, { titulo: 'Climática', tipo: 'texto' }, { titulo: 'Campanhas', tipo: 'texto' }, { titulo: 'Observação', tipo: 'texto' }],
+    linhas: dps.map((d) => [d.data, diaSemana(d.data), d.turnoId ? n.turno(d.turnoId) : 'Dia inteiro', d.motivo, MOTIVOS_CLIMATICOS.includes(d.motivo) ? 'Sim' : 'Não', d.campanhaIds.length ? d.campanhaIds.map(n.campanha).join(', ') : 'Todas', d.observacao ?? '']) };
+  const lancs = filtrarLancamentos(ds, f, idx).sort((a, b) => a.data.localeCompare(b.data));
+  const secL: Secao = { titulo: 'Áreas lançadas sem horário', colunas: [{ titulo: 'Data', tipo: 'data' }, { titulo: 'Dia da semana', tipo: 'texto' }, { titulo: 'OS', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'Campanha', tipo: 'texto' }, { titulo: 'Talhões', tipo: 'texto' }, { titulo: 'Área (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Origem', tipo: 'texto' }, { titulo: 'Observação', tipo: 'texto' }],
+    linhas: lancs.map((l) => [l.data, diaSemana(l.data), n.os(l.osId), n.fazendaDaOS(l.osId), n.campanha(l.campanhaId), l.itens.map((i) => n.talhao(i.talhaoId)).join(', '), areaOperacao(l), l.origem === 'ficha_diaria' ? 'Ficha diária' : 'Manual', l.observacao ?? '']) };
+  totalizar(secL);
+  r.secoes.push(secO, secP, secD);
+  if (lancs.length) r.secoes.push(secL);
+  const areaOps = ops.reduce((s, o) => s + areaOperacao(o), 0), areaL = lancs.reduce((s, l) => s + areaOperacao(l), 0);
+  r.indicadores = [{ rotulo: 'Operações', valor: ops.length, tipo: 'int' }, { rotulo: 'Área das operações', valor: areaOps, tipo: 'ha' }, ...(lancs.length ? [{ rotulo: 'Área lançada sem horário', valor: areaL, tipo: 'ha' as TipoCol }] : []), { rotulo: 'Paradas', valor: ps.length, tipo: 'int' }, { rotulo: 'Dias sem aplicação', valor: dps.length, tipo: 'int' }];
+  r.notas = [...(r.notas ?? []), 'Uma linha por registro, sem agrupar: serve de base para tabelas dinâmicas e análises (por hora do dia, dia da semana, turno). Operação que passa da meia-noite fica na data de início. Tempos em horas:minutos.'];
+  return r;
+}
+
 // ---------------- 8. Evolução ----------------
 function relEvolucao(c: Ctx): Relatorio {
   const { ds, f, idx } = c;
@@ -437,6 +479,7 @@ export function gerarRelatorio(ds: Dataset, id: IdRelatorio, f: Filtros, respons
     case 'planejado': return relPlanejado(c);
     case 'clima': return relClima(c);
     case 'paradas': return relParadas(c);
+    case 'registros': return relRegistros(c);
     case 'evolucao': return relEvolucao(c);
     case 'tecnico': return relTecnico(c, extra.operacaoId ?? '');
   }
