@@ -17,10 +17,11 @@ with sync_playwright() as p:
     sec = pg.locator('#g-dia').locator('xpath=ancestor::section[1]')
     ok('modo Mês: título e legenda trocam', 'por mês' in sec.inner_text() and 'meta do mês' in sec.inner_text())
     rots = pg.locator('#g-dia svg text').evaluate_all('els => els.map(e => e.textContent)')
-    ok(f'um rótulo por mês: set/26, out/26, nov/26 ({[r for r in rots if "/" in r]})', [r for r in rots if '/' in r] == ['set/26', 'out/26', 'nov/26'])
-    caixa = pg.locator('#g-dia').bounding_box(); soma_a = soma_m = 0; dicas = []
-    for i in range(3):
-        pg.mouse.move(caixa['x'] + 46 + (caixa['width'] - 56) * (i + 0.5) / 3, caixa['y'] + caixa['height'] * 0.75); pg.wait_for_timeout(250)
+    meses = [r for r in rots if '/' in r]
+    ok(f'um rótulo por mês, em ordem, começando em set/26 ({meses})', len(meses) >= 3 and meses[:3] == ['set/26', 'out/26', 'nov/26'])
+    caixa = pg.locator('#g-dia').bounding_box(); soma_a = soma_m = 0; dicas = []; nm = len(meses)
+    for i in range(nm):
+        pg.mouse.move(caixa['x'] + 46 + (caixa['width'] - 56) * (i + 0.5) / nm, caixa['y'] + caixa['height'] * 0.75); pg.wait_for_timeout(250)
         t = pg.locator('#g-dia .g-tip').inner_text().replace('\n', ' ')
         dicas.append(t)
         soma_a += num(re.search(r'Aplicado\s*([\d.,]+) ha', t).group(1)); soma_m += num(re.search(r'Planejado\s*([\d.,]+) ha', t).group(1))

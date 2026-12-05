@@ -10,11 +10,13 @@ import { aviso, barraFiltros, cabecalhoPagina, seloOperacao } from '../ui/compon
 import { abrirModal, esc, fmtData, fmtDataHora, fmtHa, fmtNum, fmtPct, toast } from '../ui/dom';
 import { icone } from '../ui/icons';
 import { tabela } from '../ui/table';
+import { gerarRelatorio } from '../domain/relatorios';
+import { exportarRelatorio, responsavelAtual } from './relatorios';
 
 export function renderAplicacoes(raiz: HTMLElement) {
   raiz.innerHTML = `
     ${cabecalhoPagina('Aplicações', 'Registros de operação em campo. Clique em uma linha para ver o registro técnico completo.',
-      `<a class="btn btn-sec" href="#/campo">${icone('drone', 16)} Registro de campo (turno)</a><a class="btn btn-pri" href="#/aplicacoes/nova">${icone('mais', 16)} Nova aplicação</a>`)}
+      `<button type="button" class="btn btn-sec" data-ap-excel title="Baixa em Excel todas as operações, paradas e dias sem aplicação dos filtros atuais">${icone('relatorio', 16)} Exportar Excel</button><a class="btn btn-sec" href="#/campo">${icone('drone', 16)} Registro de campo (turno)</a><a class="btn btn-pri" href="#/aplicacoes/nova">${icone('mais', 16)} Nova aplicação</a>`)}
     <div id="ap-filtros"></div>
     <section class="cartao"><div id="ap-tabela"></div></section>`;
   const host = raiz.querySelector('#ap-tabela') as HTMLElement;
@@ -39,6 +41,10 @@ export function renderAplicacoes(raiz: HTMLElement) {
       rodape: (fl) => `<tr><td>Total (${fl.length} operações)</td><td class="sec"></td><td class="dir"><b>${esc(fmtHa(fl.reduce((s, o) => s + areaOperacao(o), 0)))}</b></td><td colspan="6" class="sec"></td></tr>`,
     });
   };
+  raiz.querySelector<HTMLButtonElement>('[data-ap-excel]')!.addEventListener('click', (e) => {
+    const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
+    void exportarRelatorio(gerarRelatorio(estado.ds, 'registros', estado.filtros, responsavelAtual(), agora, {}, estado.idx), 'xlsx', e.currentTarget as HTMLButtonElement);
+  });
   barraFiltros(raiz.querySelector('#ap-filtros') as HTMLElement, desenhar);
   desenhar();
 }

@@ -157,6 +157,11 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Aplicações: exportar Excel (v1.8.2)
+
+- Botão "Exportar Excel" na tela Aplicações: baixa, com os filtros da tela, a base completa — uma linha por operação (data, dia da semana, turno, líder, início, fim, duração, tempo efetivo, tempo parado, tempo em voo do KML, área, ha/h efetivo, aeronave, operador, OS, fazenda, campanha, talhões, status), cada parada e os dias sem aplicação (e áreas lançadas sem horário, se houver).
+- O mesmo conteúdo está em Relatórios → "Registros de aplicação (base completa)", também em CSV e PDF. Teste: `tests/e2e/aplicacoes_excel.py`.
+
 ## Dashboard: área por mês (v1.8.1)
 
 - O cartão "Área aplicada × planejado" ganha a chave Dia | Mês. Em Mês: uma barra por mês e a meta do mês (meta diária × dias do mês dentro do período e da campanha; meses incompletos proporcionais). O detalhe do mês mostra % atingido, dias com aplicação, dias sem aplicação com o motivo mais comum e dias sem registro.
