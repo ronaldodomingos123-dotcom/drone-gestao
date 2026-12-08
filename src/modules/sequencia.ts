@@ -31,7 +31,7 @@ const filtrandoConc = () => !!(concDe || concAte);
 const concluidaNoPeriodo = (l: { grupo: string; concluidaEm: string | null }) => l.grupo === 'concluida' && (!filtrandoConc() || (!!l.concluidaEm && (!concDe || l.concluidaEm >= concDe) && (!concAte || l.concluidaEm <= concAte)));
 /** Esconde só se ainda houver algo a fazer: campanha toda concluída continua consultável. */
 const esconderConcl = (ls: { grupo: string }[]) => soFalta && ls.some((l) => l.grupo !== 'concluida');
-function salvarPref() { try { localStorage.setItem(CHAVE, JSON.stringify({ campanhaId, soFalta, concDe, concAte })); } catch { /* opcional */ } }
+function salvarPref() { try { localStorage.setItem(CHAVE, JSON.stringify({ campanhaId, soFalta })); } catch { /* opcional */ } }
 
 /** "Todas as campanhas": uma sequência só com as OS de todas as campanhas (ordem própria; OS nova entra no fim). */
 const TODAS = '*todas';
@@ -102,7 +102,7 @@ function totaisSeq(linhas: LinhaSeq[]) {
 
 export function renderSequencia(raiz: HTMLElement) {
   const ds = estado.ds;
-  try { const s = JSON.parse(localStorage.getItem(CHAVE) ?? 'null'); if (s?.campanhaId) campanhaId = s.campanhaId; if (typeof s?.soFalta === 'boolean') soFalta = s.soFalta; concDe = typeof s?.concDe === 'string' ? s.concDe : ''; concAte = typeof s?.concAte === 'string' ? s.concAte : ''; } catch { /* opcional */ }
+  try { const s = JSON.parse(localStorage.getItem(CHAVE) ?? 'null'); if (s?.campanhaId) campanhaId = s.campanhaId; if (typeof s?.soFalta === 'boolean') soFalta = s.soFalta; /* o período de concluídas é só consulta: não fica guardado */ } catch { /* opcional */ }
   if (campanhaId !== TODAS && campanhaId !== CONCL && !ds.campanhas.some((c) => c.id === campanhaId)) {
     // campanha com operação mais recente, ou a primeira
     const ultima = [...ds.operacoes].sort((a, b) => b.data.localeCompare(a.data))[0];
@@ -114,7 +114,7 @@ export function renderSequencia(raiz: HTMLElement) {
   host.addEventListener('change', (e) => {
     const el = e.target as HTMLSelectElement;
     if (el.dataset.k === 'campanha') { campanhaId = el.value; salvarPref(); desenhar(host); }
-    if (el.dataset.k === 'sofalta') { soFalta = (el as unknown as HTMLInputElement).checked; salvarPref(); desenhar(host); }
+    if (el.dataset.k === 'sofalta') { soFalta = (el as unknown as HTMLInputElement).checked; if (soFalta) { concDe = ''; concAte = ''; } salvarPref(); desenhar(host); }
     if (el.dataset.k === 'conc-de' || el.dataset.k === 'conc-ate') { if (el.dataset.k === 'conc-de') concDe = el.value; else concAte = el.value; salvarPref(); desenhar(host); }
   });
   host.addEventListener('input', (e) => { const el = e.target as HTMLInputElement; if (el.dataset.k === 'busca') { busca = el.value; desenharTabela(host); } });
@@ -224,7 +224,7 @@ function desenhar(host: HTMLElement) {
   host.innerHTML = `
     <div class="seq-barra">
       <label class="f-campo"><span>Campanha</span><select data-k="campanha">${ds.campanhas.length > 1 ? `<option value="${TODAS}" ${ehTodas() ? 'selected' : ''}>Todas em andamento</option>` : ''}${opcoesCampanha(campanhaId) || '<option value="">Nenhuma campanha</option>'}</select></label>
-      <label class="seq-sofalta" title="Esconde as fazendas já concluídas"><input type="checkbox" data-k="sofalta" ${soFalta ? 'checked' : ''}> Só o que falta fazer</label>
+      <label class="seq-sofalta" title="Esconde as fazendas já concluídas"><input type="checkbox" data-k="sofalta" ${soFalta && !filtrandoConc() ? 'checked' : ''}> Só o que falta fazer</label>
       <span class="seq-per" title="Consulta as OS concluídas num período (data da conclusão = último dia com aplicação)"><label class="f-campo"><span>Concluídas de</span><input type="date" data-k="conc-de" value="${esc(concDe)}"></label><label class="f-campo"><span>até</span><input type="date" data-k="conc-ate" value="${esc(concAte)}"></label>${filtrandoConc() ? '<button class="btn btn-sec btn-peq" data-limpar-conc>Limpar período</button>' : ''}</span>
       <label class="busca">${icone('busca', 16)}<input data-k="busca" type="search" placeholder="Pesquisar por fazenda ou FN…" value="${esc(busca)}"></label>
       <button class="btn btn-sec btn-peq" data-acao="copiar">${icone('relatorio', 15)} Copiar resumo</button>
