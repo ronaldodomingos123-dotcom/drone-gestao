@@ -27,6 +27,7 @@ let busca = '';
 let soFalta = true;
 /** Consulta por período: só as OS concluídas entre essas datas (data da conclusão = último dia com aplicação). */
 let concDe = '', concAte = '';
+const MAX_IMG = 6; // na imagem, "A seguir" mostra só as primeiras
 const filtrandoConc = () => !!(concDe || concAte);
 const concluidaNoPeriodo = (l: { grupo: string; concluidaEm: string | null }) => l.grupo === 'concluida' && (!filtrandoConc() || (!!l.concluidaEm && (!concDe || l.concluidaEm >= concDe) && (!concAte || l.concluidaEm <= concAte)));
 /** Esconde só se ainda houver algo a fazer: campanha toda concluída continua consultável. */
@@ -217,7 +218,7 @@ function desenhar(host: HTMLElement) {
   const cartao = (g: LinhaSeq['grupo'], titulo: string, cls: string, rodRot: string, rodVal: number, valor: (l: LinhaSeq) => number) => {
     const ls = linhas.filter((l) => l.grupo === g && (g !== 'concluida' || concluidaNoPeriodo(l)));
     return `<section class="seq-card ${cls}"><header><span>${titulo}${g === 'concluida' && filtrandoConc() ? ' no período' : ''}</span><b>${ls.length}</b></header>
-      <div class="seq-card-lista">${g === 'concluida' && !filtrandoConc() && esconderConcl(linhas) && ls.length ? `<p class="seq-card-vazio">${ls.length} concluída${ls.length > 1 ? 's' : ''} oculta${ls.length > 1 ? 's' : ''}. Desmarque <b>Só o que falta fazer</b> para ver.</p>` : ls.map((l) => `<div class="seq-card-it ${l.os.id === proxima?.os.id ? 'prox' : ''}">${l.os.id === proxima?.os.id ? `<span class="seq-tag-prox">Próxima · S${seqDe(l.os) ?? '-'}</span>` : `<span class="seq-tag">S${seqDe(l.os) ?? '-'}</span>`}<span class="seq-card-faz">${fzTxt(l)}</span><span class="seq-card-ha">${esc(fmtNum(valor(l), 2))} ha${g === 'concluida' && l.obst > 0.005 ? `<small>obst. ${esc(fmtNum(l.obst, 2))}</small>` : ''}</span></div>`).join('') || '<p class="seq-card-vazio">Nenhuma fazenda neste grupo.</p>'}</div>
+      <div class="seq-card-lista">${g === 'concluida' && !filtrandoConc() && esconderConcl(linhas) && ls.length ? `<p class="seq-card-vazio">${ls.length} concluída${ls.length > 1 ? 's' : ''} oculta${ls.length > 1 ? 's' : ''}. Desmarque <b>Só o que falta fazer</b> para ver.</p>` : ls.map((l) => `<div class="seq-card-it ${l.os.id === proxima?.os.id ? 'prox' : ''}">${l.os.id === proxima?.os.id ? `<span class="seq-tag-prox">Próxima · ${seqDe(l.os) ?? '-'}</span>` : `<span class="seq-tag">${seqDe(l.os) ?? '-'}</span>`}<span class="seq-card-faz">${fzTxt(l)}</span><span class="seq-card-ha">${esc(fmtNum(valor(l), 2))} ha${g === 'concluida' && l.obst > 0.005 ? `<small>obst. ${esc(fmtNum(l.obst, 2))}</small>` : ''}</span></div>`).join('') || '<p class="seq-card-vazio">Nenhuma fazenda neste grupo.</p>'}${g === 'seguir' && ls.length > MAX_IMG ? `<p class="seq-card-mais">e mais <b>${ls.length - MAX_IMG}</b> fazenda${ls.length - MAX_IMG > 1 ? 's' : ''} · ${esc(fmtNum(ls.slice(MAX_IMG).reduce((s, l) => s + valor(l), 0), 2))} ha — lista completa na tabela abaixo</p>` : ''}</div>
       <footer><span>${rodRot}</span><b>${esc(fmtNum(rodVal, 2))} ha</b></footer></section>`;
   };
   const conc = linhas.filter(concluidaNoPeriodo), and = linhas.filter((l) => l.grupo === 'andamento'), seg = linhas.filter((l) => l.grupo === 'seguir');
@@ -254,7 +255,7 @@ function desenhar(host: HTMLElement) {
     <section class="cartao seq-tabela" id="seq-tab"></section>
     ${conc.length && (filtrandoConc() || !esconderConcl(linhas)) ? `<section class="cartao seq-fech"><h3 class="sec-tit">${icone('ok', 16)} Fechamento — aplicado × obstáculos (${conc.length} concluída${conc.length > 1 ? 's' : ''}${filtrandoConc() ? ' no período' : ''})</h3>
       <div class="tabela-rolagem"><table class="tabela tabela-simples"><thead><tr><th>Seq.</th><th>Fazenda</th><th>Concluída em</th><th class="dir">Programado</th><th class="dir">Aplicado</th><th class="dir">Obstáculo</th><th class="dir">Aproveitamento</th></tr></thead><tbody>
-      ${conc.map((l) => `<tr><td>S${seqDe(l.os) ?? '-'}</td><td>${fzTxt(l)}</td><td>${l.concluidaEm ? esc(fmtData(l.concluidaEm)) : '—'}</td><td class="dir">${esc(fmtNum(l.plan, 2))}</td><td class="dir"><b>${esc(fmtNum(l.apl, 2))}</b></td><td class="dir">${l.obst > 0.005 ? esc(fmtNum(l.obst, 2)) : '—'}</td><td class="dir">${esc(fmtPct(l.pct, 1))}</td></tr>`).join('')}
+      ${conc.map((l) => `<tr><td>${seqDe(l.os) ?? '-'}</td><td>${fzTxt(l)}</td><td>${l.concluidaEm ? esc(fmtData(l.concluidaEm)) : '—'}</td><td class="dir">${esc(fmtNum(l.plan, 2))}</td><td class="dir"><b>${esc(fmtNum(l.apl, 2))}</b></td><td class="dir">${l.obst > 0.005 ? esc(fmtNum(l.obst, 2)) : '—'}</td><td class="dir">${esc(fmtPct(l.pct, 1))}</td></tr>`).join('')}
       </tbody><tfoot>${(() => { const p = conc.reduce((s, l) => s + l.plan, 0), a2 = conc.reduce((s, l) => s + l.apl, 0), o2 = conc.reduce((s, l) => s + l.obst, 0); return `<tr><td></td><td>Total</td><td></td><td class="dir">${esc(fmtNum(p, 2))}</td><td class="dir"><b>${esc(fmtNum(a2, 2))}</b></td><td class="dir">${esc(fmtNum(o2, 2))}</td><td class="dir">${esc(fmtPct(percentualExecutado(a2, p), 1))}</td></tr>`; })()}</tfoot></table></div>
       <p class="nota">Obstáculo = programado − aplicado nas OS concluídas (carreadores, APP, falhas, desvios). Não entra no "falta aplicar" nem na previsão de término.</p></section>` : ''}`}`;
   if (camp) desenharTabela(host);
@@ -277,7 +278,7 @@ function desenharTabela(host: HTMLElement) {
     const geral = l.os.itens.some((i) => ds.talhoes.find((x) => x.id === i.talhaoId)?.geral);
     const pctBar = Math.max(0, Math.min(100, l.pct ?? 0));
     return `<tr class="${prox ? 'seq-proxima' : ''} seq-${l.grupo}" data-os="${esc(l.os.id)}" data-seq="${seqDe(l.os) ?? 0}">
-      <td class="seq-pos-cel"><span class="seq-alca" data-arrastar title="Arrastar para mudar a ordem" aria-hidden="true">⠿</span><span class="seq-s">S</span><input class="seq-pos" type="number" min="1" max="${linhas.length}" inputmode="numeric" value="${seqDe(l.os) ?? ''}" data-pos="${esc(l.os.id)}" aria-label="Posição de ${esc(f?.nome ?? '')} na sequência" title="Digite a nova posição e tecle Enter"><span class="seq-setas"><button class="btn-icone" data-acao="subir" data-id="${esc(l.os.id)}" aria-label="Subir" title="Subir na sequência">▲</button><button class="btn-icone" data-acao="descer" data-id="${esc(l.os.id)}" aria-label="Descer" title="Descer na sequência">▼</button></span></td>
+      <td class="seq-pos-cel"><span class="seq-alca" data-arrastar title="Arrastar para mudar a ordem" aria-hidden="true">⠿</span><input class="seq-pos" type="number" min="1" max="${linhas.length}" inputmode="numeric" value="${seqDe(l.os) ?? ''}" data-pos="${esc(l.os.id)}" aria-label="Posição de ${esc(f?.nome ?? '')} na sequência" title="Digite a nova posição e tecle Enter"><span class="seq-setas"><button class="btn-icone" data-acao="subir" data-id="${esc(l.os.id)}" aria-label="Subir" title="Subir na sequência">▲</button><button class="btn-icone" data-acao="descer" data-id="${esc(l.os.id)}" aria-label="Descer" title="Descer na sequência">▼</button></span></td>
       <td class="m-oculta">${esc(f?.codigo ?? '')}</td>
       <td><b>${esc(f?.nome ?? '—')}</b>${prox ? ' <span class="selo selo-ok">Próxima</span>' : ''}<small class="bloco">${ehTodas() ? `<b class="seq-camp">${esc(ds.campanhas.find((c) => c.id === l.os.campanhaId)?.nome ?? '—')}</b> · ` : ''}${l.os.emissao ? `<span class="seq-saiu">saiu ${esc(fmtData(l.os.emissao))}</span> · ` : ''}${l.concluidaEm ? `<span class="seq-saiu">concluída ${esc(fmtData(l.concluidaEm))}</span> · ` : ''}OS ${esc(l.os.numero)}${l.os.titulo ? ` · ${esc(l.os.titulo)}` : ''}${geral ? ' · talhão geral' : ` · ${l.os.itens.length} talhão(ões)`}</small></td>
       <td class="dir">${esc(fmtNum(l.plan, 2))}</td>
@@ -339,14 +340,14 @@ async function copiarResumo() {
     `Obstáculos: ${fmtHa(T.obst, 2)} | Falta aplicar: ${fmtHa(T.falta, 2)}`,
     '',
     `✅ Concluídas (${linhas.filter((l) => l.grupo === 'concluida').length})`,
-    ...linhas.filter((l) => l.grupo === 'concluida').map((l) => `S${seqDe(l.os) ?? '-'} ${fz(l)} — ${fmtNum(l.apl, 2)} de ${fmtNum(l.plan, 2)} ha${l.obst > 0.005 ? ` (obst. ${fmtNum(l.obst, 2)})` : ''}`),
+    ...linhas.filter((l) => l.grupo === 'concluida').map((l) => `${seqDe(l.os) ?? '-'} · ${fz(l)} — ${fmtNum(l.apl, 2)} de ${fmtNum(l.plan, 2)} ha${l.obst > 0.005 ? ` (obst. ${fmtNum(l.obst, 2)})` : ''}`),
     '',
     `🔄 Em andamento (${linhas.filter((l) => l.grupo === 'andamento').length})`,
-    ...linhas.filter((l) => l.grupo === 'andamento').map((l) => `S${seqDe(l.os) ?? '-'} ${fz(l)} — ${fmtNum(l.apl, 2)} de ${fmtNum(l.plan, 2)} ha (saldo ${fmtNum(l.saldo, 2)})`),
+    ...linhas.filter((l) => l.grupo === 'andamento').map((l) => `${seqDe(l.os) ?? '-'} · ${fz(l)} — ${fmtNum(l.apl, 2)} de ${fmtNum(l.plan, 2)} ha (saldo ${fmtNum(l.saldo, 2)})`),
     '',
-    prox ? `➡️ Próxima: S${seqDe(prox.os) ?? '-'} ${fz(prox)} (${fmtNum(Math.max(0, prox.saldo), 2)} ha)` : '',
+    prox ? `➡️ Próxima: ${seqDe(prox.os) ?? '-'} · ${fz(prox)} (${fmtNum(Math.max(0, prox.saldo), 2)} ha)` : '',
     `⏳ A seguir (${linhas.filter((l) => l.grupo === 'seguir').length})`,
-    ...linhas.filter((l) => l.grupo === 'seguir').map((l) => `S${seqDe(l.os) ?? '-'} ${fz(l)} — ${fmtNum(l.plan, 2)} ha`),
+    ...linhas.filter((l) => l.grupo === 'seguir').map((l) => `${seqDe(l.os) ?? '-'} · ${fz(l)} — ${fmtNum(l.plan, 2)} ha`),
   ].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
   try {
     await navigator.clipboard.writeText(txt);
