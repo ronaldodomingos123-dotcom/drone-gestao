@@ -157,6 +157,11 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: período de concluídas não fica guardado (v1.8.3)
+
+- O filtro "Concluídas de / até" virou só consulta: não fica guardado ao sair da tela. Ao voltar, a Sequência abre de novo só com o que falta fazer.
+- Marcar "Só o que falta fazer" limpa o período; com o período preenchido, a caixa aparece desmarcada (os dois não ficam ativos juntos).
+
 ## Aplicações: exportar Excel (v1.8.2)
 
 - Botão "Exportar Excel" na tela Aplicações: baixa, com os filtros da tela, a base completa — uma linha por operação (data, dia da semana, turno, líder, início, fim, duração, tempo efetivo, tempo parado, tempo em voo do KML, área, ha/h efetivo, aeronave, operador, OS, fazenda, campanha, talhões, status), cada parada e os dias sem aplicação (e áreas lançadas sem horário, se houver).
