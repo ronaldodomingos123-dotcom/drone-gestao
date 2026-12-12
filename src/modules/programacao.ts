@@ -11,75 +11,97 @@ import { icone } from '../ui/icons';
 import { CORES, barrasAgrupadas, legenda, linhas } from '../ui/charts';
 import { botoesExportar, exportarRelatorio, responsavelAtual } from './relatorios';
 import { exportarPNG } from '../ui/exportar';
+import { PREFIXO } from '../data/repository';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const ha = (v: number | null | undefined, c = 0) => (v === null || v === undefined ? '—' : `${fmtNum(v, c)} ha`);
 const n1 = (v: number) => fmtNum(v, 1);
 const agoraLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
 
+const K_ABERTOS = `${PREFIXO}prog-abertos`;
+const lerAbertos = (): string[] => { try { return JSON.parse(localStorage.getItem(K_ABERTOS) ?? '[]') as string[]; } catch { return []; } };
+
+/** Bloco recolhível ("ver mais"): abre ao tocar; a escolha fica lembrada no aparelho. */
+function mais(id: string, titulo: string, sub: string, html: string, abertos: string[]) {
+  if (!html) return '';
+  return `<details class="prog-mais" data-mais="${id}"${abertos.includes(id) ? ' open' : ''}><summary><span><b>${esc(titulo)}</b><small>${sub}</small></span>${icone('dir', 16)}</summary><div class="prog-mais-corpo">${html}</div></details>`;
+}
+
 export function renderProgramacao(raiz: HTMLElement) {
   const hoje = hojeISO();
   const pl = planoProgramacao(estado.ds, hoje);
   const s = pl.safra.safra;
-  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-prog-param>${icone('config', 15)} Premissas</button>` : ''}<a class="btn btn-sec" href="#/planejamento">${icone('meta', 15)} Meta e prazo da safra</a><button type="button" class="btn btn-sec" data-prog-img>${icone('camadas', 15)} Salvar imagem</button>`;
-  raiz.innerHTML = `${cabecalhoPagina('Programação', `${s.nome} · meta ${fmtNum(s.metaHa, 0)} ha até ${fmtData(s.fim)} · quanto cabe em cada mês, quanto é preciso programar e o que foi feito`, acoes)}
+  const ab = lerAbertos();
+  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-prog-param>${icone('config', 15)} Premissas</button>` : ''}<a class="btn btn-sec" href="#/planejamento">${icone('meta', 15)} Meta e prazo da safra</a><button type="button" class="btn btn-sec" data-prog-img="resumo">${icone('camadas', 15)} Imagem: resumo</button><button type="button" class="btn btn-sec" data-prog-img="completa">${icone('camadas', 15)} Imagem completa</button>`;
+  raiz.innerHTML = `${cabecalhoPagina('Programação', `${s.nome} · meta ${fmtNum(s.metaHa, 0)} ha até ${fmtData(s.fim)} · fechamos no prazo, quanto liberar agora e se a programação acompanha o que a equipe dá conta`, acoes)}
     <div id="prog-img">
     <div class="prog-img-cab"><div><h1>Programação e ritmo</h1><p>${esc(s.nome)} · meta ${esc(fmtNum(s.metaHa, 0))} ha · ${esc(fmtData(s.inicio))} a ${esc(fmtData(s.fim))}</p></div><small data-prog-gerado></small></div>
     ${faixaRitmo(pl)}
     ${cartoes(pl)}
-    <div class="prog-duas">${blocoSemanas(pl)}${blocoCenarios(pl)}</div>
-    <section class="cartao">
-      <header class="cartao-cab"><div><h2>Mês a mês</h2><p>Dias aptos × ${esc(fmtNum(pl.haDia, 0))} ha/dia realista = o que cabe no mês. Programado e aplicado entram sozinhos (OS que saíram e lançamentos).</p></div>${botoesExportar()}</header>
-      <div class="prog-tab-wrap">${tabela(pl)}</div>
-    </section>
+    ${blocoSemanas(pl)}
     <section class="cartao">
       <header class="cartao-cab"><div><h2>Potencial de aplicação por mês</h2><p>O que dá para programar em cada mês e a equipe dá conta: dias aptos (dias − clima médio) × ${esc(fmtNum(pl.haDia, 0))} ha/dia. Embaixo de cada mês, em cinza, o potencial acumulado desde o início da safra, em mil ha (no celular, os valores das barras também em mil ha).</p></div>${legenda([{ nome: 'Potencial de aplicação', cor: COR_POT }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Aplicado', cor: CORES.realizado }])}</header>
       <div class="grafico" id="g-prog-mes"></div>
     </section>
-    <section class="cartao">
-      <header class="cartao-cab"><div><h2>Acumulado da safra</h2><p>Potencial de aplicação até hoje × programado e aplicado reais × caminho necessário para fechar a meta no prazo</p></div>${legenda([{ nome: 'Potencial de aplicação', cor: COR_POT }, { nome: 'Aplicado', cor: CORES.realizado }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Caminho necessário', cor: CORES.planejado, tracejada: true }, { nome: 'Meta da safra', cor: '#c0261b', pontilhada: true }])}</header>
-      <div class="grafico" id="g-prog-acum"></div>
-      ${resumoCapacidade(pl)}
-    </section>
-    ${diagnostico(pl)}
-    ${premissas(pl)}
+    <div class="prog-extras">
+      <h3 class="prog-extras-tit">Detalhes e cálculo</h3>
+      ${mais('tabela', 'Cálculo mês a mês', 'dias aptos, capacidade, meta necessária, programado e aplicado de cada mês · exportar CSV, Excel e PDF', `<div class="prog-mais-acoes">${botoesExportar()}</div><div class="prog-tab-wrap">${tabela(pl)}</div>`, ab)}
+      ${mais('acumulado', 'Acumulado da safra', 'potencial até hoje × programado × aplicado × caminho necessário', `${legenda([{ nome: 'Potencial de aplicação', cor: COR_POT }, { nome: 'Aplicado', cor: CORES.realizado }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Caminho necessário', cor: CORES.planejado, tracejada: true }, { nome: 'Meta da safra', cor: '#c0261b', pontilhada: true }])}<div class="grafico" id="g-prog-acum"></div>${resumoCapacidade(pl)}`, ab)}
+      ${mais('cenarios', 'Capacidade até o prazo', 'a meta cabe pelas premissas e pelo desempenho real?', blocoCenarios(pl), ab)}
+      ${mais('indicadores', 'Mais indicadores', 'dias até o prazo, dias aptos, ritmo, capacidade, falta programar', maisIndicadores(pl), ab)}
+      ${mais('diagnostico', 'O que explica o ritmo', 'dias com 2 e 1 turno, melhor dia, parados por motivo', diagnostico(pl), ab)}
+      ${mais('premissas', 'Premissas', 'como o ha/dia realista e os dias aptos são calculados', premissas(pl), ab)}
+    </div>
     </div>`;
-  desenharGrafico(raiz.querySelector('#g-prog-acum') as HTMLElement, pl);
   desenharMensal(raiz.querySelector('#g-prog-mes') as HTMLElement, pl);
-  const wrap = raiz.querySelector('.prog-tab-wrap') as HTMLElement | null, atual = raiz.querySelector('.prog-tab thead th.fase-atual') as HTMLElement | null;
-  if (wrap && atual && wrap.scrollWidth > wrap.clientWidth) { const col1 = (raiz.querySelector('.prog-tab thead th') as HTMLElement).offsetWidth; wrap.scrollLeft = Math.max(0, atual.offsetLeft - col1 - 8); }
+  desenharGrafico(raiz.querySelector('#g-prog-acum') as HTMLElement, pl);
+  rolarTabela(raiz);
+  raiz.querySelectorAll('details.prog-mais').forEach((d) => d.addEventListener('toggle', () => {
+    const det = d as HTMLDetailsElement, id = det.dataset.mais ?? '';
+    if (raiz.querySelector('#prog-img.exportando')) return; // abertura temporária da imagem não fica lembrada
+    const set = new Set(lerAbertos()); if (det.open) set.add(id); else set.delete(id);
+    try { localStorage.setItem(K_ABERTOS, JSON.stringify([...set])); } catch { /* opcional */ }
+    if (det.open && id === 'tabela') rolarTabela(raiz);
+  }));
   if (raiz.dataset.progLigado) return;
   raiz.dataset.progLigado = '1';
   raiz.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-prog-param]')) { editarPremissas(); return; }
     const bi = t.closest('[data-prog-img]') as HTMLButtonElement | null;
-    if (bi) { void salvarImagem(raiz, bi); return; }
+    if (bi) { void salvarImagem(raiz, bi, bi.dataset.progImg === 'completa'); return; }
     const b = t.closest('[data-exp]') as HTMLButtonElement | null;
     if (b) void exportarRelatorio(gerarRelatorio(estado.ds, 'programacao', estado.filtros, responsavelAtual(), agoraLocal(), {}, estado.idx), b.dataset.exp as 'csv' | 'xlsx' | 'pdf', b);
   });
 }
 
-/** PNG da aba inteira, sempre em largura de computador (≥ 1200 px), com cabeçalho e data de geração. */
-async function salvarImagem(raiz: HTMLElement, b: HTMLButtonElement) {
+/** Tabela mês a mês: rola até o mês atual quando não cabe na tela. */
+function rolarTabela(raiz: HTMLElement) {
+  const wrap = raiz.querySelector('.prog-tab-wrap') as HTMLElement | null, atual = raiz.querySelector('.prog-tab thead th.fase-atual') as HTMLElement | null;
+  if (wrap && atual && wrap.scrollWidth > wrap.clientWidth) { const col1 = (raiz.querySelector('.prog-tab thead th') as HTMLElement).offsetWidth; wrap.scrollLeft = Math.max(0, atual.offsetLeft - col1 - 8); }
+}
+
+/** PNG em largura de computador (≥ 1200 px). Resumo: só as três respostas; completa: com todos os detalhes abertos. */
+async function salvarImagem(raiz: HTMLElement, b: HTMLButtonElement, completa: boolean) {
   const el = raiz.querySelector('#prog-img') as HTMLElement | null;
   if (!el) return;
   const agora = new Date();
   const ger = el.querySelector('[data-prog-gerado]') as HTMLElement | null;
   if (ger) ger.innerHTML = `Gerado em ${esc(agora.toLocaleDateString('pt-BR'))} ${esc(agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${estado.ds.origemBase === 'propria' ? '' : '<br><b>DADOS DE DEMONSTRAÇÃO — fictícios</b>'}`;
-  const det = el.querySelector('details.prog-det') as HTMLDetailsElement | null;
-  const aberto = det?.open ?? false;
-  if (det) det.open = true;
+  const dets = [...el.querySelectorAll('details.prog-mais')] as HTMLDetailsElement[];
+  const estavam = dets.map((d) => d.open);
   const wrap = el.querySelector('.prog-tab-wrap') as HTMLElement | null, rol = wrap?.scrollLeft ?? 0;
-  // largura de computador: os gráficos se redesenham na nova largura antes da captura
   el.style.setProperty('--larg-tela', `${Math.round(el.getBoundingClientRect().width)}px`);
   el.classList.add('exportando');
-  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
+  el.classList.toggle('img-resumo', !completa);
+  if (completa) dets.forEach((d) => { d.open = true; });
+  // os gráficos se redesenham na nova largura antes da captura
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 150))));
   try {
-    await exportarPNG(el, `programacao-${hojeISO()}.png`, 'Programação e ritmo', b, ['rel-export', 'g-alvo', 'g-cruz', 'g-tip']);
+    await exportarPNG(el, `programacao-${completa ? 'completa' : 'resumo'}-${hojeISO()}.png`, 'Programação e ritmo', b, ['rel-export', 'g-alvo', 'g-cruz', 'g-tip', ...(completa ? [] : ['prog-extras'])]);
   } finally {
-    el.classList.remove('exportando');
-    if (det) det.open = aberto;
+    el.classList.remove('exportando', 'img-resumo');
+    dets.forEach((d, i) => { d.open = estavam[i]; });
     if (wrap) wrap.scrollLeft = rol;
   }
 }
@@ -93,24 +115,35 @@ function faixaRitmo(pl: PlanoProg) {
     : aviso('critico', `${txt} — <b>depois do prazo</b> (${esc(fmtData(s.fim))}). Para fechar no prazo: <b>${esc(ha(pl.safra.necessarioDia, 0))} por dia corrido</b> (${esc(ha(pl.necessarioDiaApto, 0))} por dia apto).`);
 }
 
+/** As três perguntas: fechamos no prazo? quanto liberar agora? a programação acompanha o potencial? */
 function cartoes(pl: PlanoProg) {
-  const sf = pl.safra, r = pl.ritmo, cb = pl.cobertura;
-  const c = (rot: string, val: string, sub: string, cls = '') => `<div class="prog-kpi ${cls}"><span>${esc(rot)}</span><b>${val}</b><small>${sub}</small></div>`;
-  const cobCls = cb.diasAptos === null ? '' : cb.diasAptos < 5 ? 'alerta' : cb.diasAptos < 10 ? 'atencao' : 'ok';
-  const cobSub = `${esc(ha(pl.saldoOS))} em ${pl.osAbertas} OS abertas${cb.ate ? ` · dá até ${esc(fmtData(cb.ate))}` : ''}${cb.liberarHa > 0.5 ? ` · <b>liberar ${esc(ha(cb.liberarHa))} até ${esc(fmtData(cb.liberarAte))}</b>` : ' · 2 semanas garantidas'}`;
+  const sf = pl.safra, r = pl.ritmo, cb = pl.cobertura, cp = capacidadeAteHoje(pl);
+  const c = (perg: string, rot: string, val: string, sub: string, cls = '') => `<div class="prog-kpi ${cls}"><em>${esc(perg)}</em><span>${esc(rot)}</span><b>${val}</b><small>${sub}</small></div>`;
+  const q1cls = r.cumpre === false ? 'alerta' : r.cumpre ? 'ok' : '';
+  const q1val = r.dataPrevista ? `${esc(fmtData(r.dataPrevista))}` : '—';
+  const q1sub = `Falta aplicar ${esc(ha(pl.falta))} · aplicado ${esc(ha(sf.aplicado))} de ${esc(ha(sf.safra.metaHa))} · prazo ${esc(fmtData(sf.safra.fim))}${r.haDiaCorrido ? ` · ritmo ${esc(ha(r.haDiaCorrido, 0))}/dia corrido (30 dias)` : ' · sem aplicação nos últimos 30 dias'} · precisa ${esc(ha(pl.necessarioDiaApto, 0))} por dia apto`;
+  const liberar = cb.liberarHa > 0.5;
+  const q2cls = cb.diasAptos === null ? '' : cb.diasAptos < 5 ? 'alerta' : liberar ? 'atencao' : 'ok';
+  const q2val = liberar ? `Liberar ${esc(ha(cb.liberarHa))}` : '2 semanas garantidas';
+  const q2sub = `${liberar ? `até ${esc(fmtData(cb.liberarAte))} · ` : ''}${esc(ha(pl.saldoOS))} em ${pl.osAbertas} OS abertas · cobrem ${cb.diasAptos === null ? '—' : `${esc(fmtNum(cb.diasAptos, 1))} dias aptos`}${cb.ate ? ` (até ${esc(fmtData(cb.ate))})` : ''}`;
+  const q3 = cp ? (cp.aplicadoMaior ? { val: '—', sub: 'aplicado passou do programado: confira a data de saída (Emissão) das OS', cls: 'atencao' }
+    : { val: `${esc(fmtNum(cp.prog / cp.cap * 100, 0))}% do potencial`, sub: `programado ${esc(ha(cp.prog, 0))} de ${esc(ha(cp.cap, 0))} possíveis até hoje · aplicado ${esc(ha(cp.apl, 0))} (${esc(fmtNum(cp.apl / cp.cap * 100, 0))}%)`, cls: cp.prog < cp.cap * 0.7 ? 'alerta' : cp.prog < cp.cap * 0.9 ? 'atencao' : 'ok' })
+    : { val: '—', sub: 'sem dias corridos na safra ainda', cls: '' };
+  return `<div class="prog-kpis prog-q">
+    ${c('Fechamos no prazo?', 'Término no ritmo atual', q1val, q1sub, q1cls)}
+    ${c('Quanto liberar agora?', 'Cobertura da programação', q2val, q2sub, q2cls)}
+    ${c('A programação acompanha a equipe?', 'Programado até hoje', q3.val, q3.sub, q3.cls)}
+  </div>`;
+}
+
+function maisIndicadores(pl: PlanoProg) {
+  const sf = pl.safra, r = pl.ritmo;
   const det = (rot: string, val: string) => `<div><span>${esc(rot)}</span><b>${val}</b></div>`;
-  return `<div class="prog-kpis">
-    ${c('Falta aplicar', esc(ha(pl.falta)), `aplicado ${esc(ha(sf.aplicado))} de ${esc(ha(sf.safra.metaHa))} · ${sf.diasRestantes} dias até ${esc(fmtData(sf.safra.fim))}`)}
-    ${c('Término no ritmo atual', r.dataPrevista ? esc(fmtData(r.dataPrevista)) : '—', r.haDiaCorrido ? `${esc(ha(r.haDiaCorrido, 0))} por dia corrido (30 dias) · ${r.diasNecessarios} dias · prazo ${esc(fmtData(sf.safra.fim))}` : 'sem aplicação nos últimos 30 dias', r.cumpre === false ? 'alerta' : r.cumpre ? 'ok' : '')}
-    ${c('Cobertura da programação', cb.diasAptos === null ? '—' : `${esc(fmtNum(cb.diasAptos, 1))} dias aptos`, cobSub, cobCls)}
-    ${c('Necessário por dia apto', esc(ha(pl.necessarioDiaApto, 0)), `referência ${esc(fmtNum(pl.haDia, 0))} ha/dia · real ${pl.real.haDia === null ? '—' : esc(ha(pl.real.haDia, 0))} por dia com aplicação`)}
-  </div>
-  <details class="prog-det"><summary>Ver mais indicadores</summary><div class="prog-det-grade">
-    ${det('Dias até o prazo', String(sf.diasRestantes))}${det('Dias aptos até o prazo', esc(n1(pl.diasAptosFuturos)))}
-    ${det('Necessário por dia corrido', esc(ha(sf.necessarioDia, 0)))}${det('Ritmo atual — por dia com aplicação', esc(ha(r.haDiaAplicacao, 0)))}
-    ${det('Capacidade — referência', esc(ha(pl.capacidadeFutura)))}${det('Capacidade — pelo real', esc(ha(pl.real.capacidade)))}
-    ${det('OS liberadas a aplicar', esc(ha(pl.saldoOS)))}${det('Falta programar (até a meta)', esc(ha(pl.faltaProgramar)))}
-  </div></details>`;
+  return `<div class="prog-det-grade">
+    ${det('Falta aplicar', esc(ha(pl.falta)))}${det('Dias até o prazo', String(sf.diasRestantes))}${det('Dias aptos até o prazo', esc(n1(pl.diasAptosFuturos)))}${det('Necessário por dia apto', esc(ha(pl.necessarioDiaApto, 0)))}
+    ${det('Necessário por dia corrido', esc(ha(sf.necessarioDia, 0)))}${det('Ritmo atual — por dia com aplicação', esc(ha(r.haDiaAplicacao, 0)))}${det('Dias necessários no ritmo atual', r.diasNecessarios === null ? '—' : String(r.diasNecessarios))}${det('ha/dia realista', esc(ha(pl.haDia, 0)))}
+    ${det('Capacidade — referência', esc(ha(pl.capacidadeFutura)))}${det('Capacidade — pelo real', esc(ha(pl.real.capacidade)))}${det('OS liberadas a aplicar', esc(ha(pl.saldoOS)))}${det('Falta programar (até a meta)', esc(ha(pl.faltaProgramar)))}
+  </div>`;
 }
 
 function blocoSemanas(pl: PlanoProg) {
@@ -200,15 +233,22 @@ function desenharGrafico(host: HTMLElement, pl: PlanoProg) {
   ], { unidade: 'ha', rotuloX: (r, i) => (host.clientWidth < 640 && i % 2 ? null : r), titulo: (r) => `Acumulado até ${r}` });
 }
 
-/** Até hoje: quanto dava para aplicar (dias corridos − perda média de clima × ha/dia realista) × programado × aplicado. */
-export function resumoCapacidade(pl: PlanoProg) {
+/** Até hoje: potencial (dias corridos − perda média de clima × ha/dia realista) × programado × aplicado. */
+function capacidadeAteHoje(pl: PlanoProg) {
   const ms = pl.meses.filter((m) => m.fase !== 'futuro');
   const cap = ms.reduce((t, m) => t + m.capacidadePassada, 0), apt = ms.reduce((t, m) => t + m.diasAptosPassados, 0);
   const corr = ms.reduce((t, m) => t + m.diasPassados, 0);
-  if (!corr || cap <= 0) return '';
+  if (!corr || cap <= 0) return null;
   const prog = ms.reduce((t, m) => t + m.programado, 0), apl = ms.reduce((t, m) => t + m.aplicado, 0);
+  return { cap, apt, corr, prog, apl, aplicadoMaior: apl > prog * 1.05 + 1 };
+}
+
+export function resumoCapacidade(pl: PlanoProg) {
+  const c = capacidadeAteHoje(pl);
+  if (!c) return '';
+  const { cap, apt, corr, prog, apl } = c;
   const pct = (v: number) => `${fmtNum((v / cap) * 100, 0)}%`;
-  const gargalo = apl > prog * 1.05 + 1
+  const gargalo = c.aplicadoMaior
     ? `O aplicado passou do programado: há OS sem a data em que saíram, ou com data fora do período. Confira a "Emissão" das OS para esta comparação valer.`
     : prog < cap * 0.9
     ? `A programação liberou <b>${esc(pct(prog))}</b> do potencial de aplicação: potencial não programado de <b>${esc(ha(cap - prog, 0))}</b>.`
