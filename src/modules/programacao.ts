@@ -8,7 +8,7 @@ import { abrirFormulario } from '../ui/form';
 import { aviso, cabecalhoPagina } from '../ui/components';
 import { esc, fmtData, fmtNum, hojeISO, toast } from '../ui/dom';
 import { icone } from '../ui/icons';
-import { CORES, legenda, linhas } from '../ui/charts';
+import { CORES, barrasAgrupadas, legenda, linhas } from '../ui/charts';
 import { botoesExportar, exportarRelatorio, responsavelAtual } from './relatorios';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -30,13 +30,18 @@ export function renderProgramacao(raiz: HTMLElement) {
       <div class="prog-tab-wrap">${tabela(pl)}</div>
     </section>
     <section class="cartao">
-      <header class="cartao-cab"><div><h2>Acumulado da safra</h2><p>O que dava para aplicar até hoje × programado e aplicado reais × caminho necessário para fechar a meta no prazo</p></div>${legenda([{ nome: 'Dava para aplicar', cor: '#7c5cbf' }, { nome: 'Aplicado', cor: CORES.realizado }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Caminho necessário', cor: CORES.planejado, tracejada: true }, { nome: 'Meta da safra', cor: '#c0261b', pontilhada: true }])}</header>
+      <header class="cartao-cab"><div><h2>Potencial de aplicação por mês</h2><p>O que dá para programar em cada mês e a equipe dá conta: dias aptos (dias − clima médio) × ${esc(fmtNum(pl.haDia, 0))} ha/dia. Embaixo de cada mês, em cinza, o potencial acumulado desde o início da safra, em mil ha (no celular, os valores das barras também em mil ha).</p></div>${legenda([{ nome: 'Potencial de aplicação', cor: COR_POT }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Aplicado', cor: CORES.realizado }])}</header>
+      <div class="grafico" id="g-prog-mes"></div>
+    </section>
+    <section class="cartao">
+      <header class="cartao-cab"><div><h2>Acumulado da safra</h2><p>Potencial de aplicação até hoje × programado e aplicado reais × caminho necessário para fechar a meta no prazo</p></div>${legenda([{ nome: 'Potencial de aplicação', cor: COR_POT }, { nome: 'Aplicado', cor: CORES.realizado }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Caminho necessário', cor: CORES.planejado, tracejada: true }, { nome: 'Meta da safra', cor: '#c0261b', pontilhada: true }])}</header>
       <div class="grafico" id="g-prog-acum"></div>
       ${resumoCapacidade(pl)}
     </section>
     ${diagnostico(pl)}
     ${premissas(pl)}`;
   desenharGrafico(raiz.querySelector('#g-prog-acum') as HTMLElement, pl);
+  desenharMensal(raiz.querySelector('#g-prog-mes') as HTMLElement, pl);
   const wrap = raiz.querySelector('.prog-tab-wrap') as HTMLElement | null, atual = raiz.querySelector('.prog-tab thead th.fase-atual') as HTMLElement | null;
   if (wrap && atual && wrap.scrollWidth > wrap.clientWidth) { const col1 = (raiz.querySelector('.prog-tab thead th') as HTMLElement).offsetWidth; wrap.scrollLeft = Math.max(0, atual.offsetLeft - col1 - 8); }
   if (raiz.dataset.progLigado) return;
@@ -124,6 +129,26 @@ function tabela(pl: PlanoProg) {
   </tbody></table>`;
 }
 
+const COR_POT = '#7c5cbf';
+/** Potencial do mês inteiro = dias aptos já corridos + dias aptos que faltam, × ha/dia realista. */
+export const potencialMes = (m: MesProg) => m.capacidadePassada + m.capacidade;
+
+function desenharMensal(host: HTMLElement, pl: PlanoProg) {
+  const ms = pl.meses;
+  let ac = 0;
+  const acum = ms.map((m) => (ac += potencialMes(m)));
+  const iAtual = ms.findIndex((m) => m.fase === 'atual');
+  barrasAgrupadas(host, ms.map((m) => m.rotulo), [
+    { nome: 'Potencial de aplicação', cor: COR_POT, valores: ms.map(potencialMes), rotular: true, contorno: true },
+    { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3], valores: ms.map((m) => m.programado || null) },
+    { nome: 'Aplicado', cor: CORES.realizado, valores: ms.map((m) => (m.fase === 'futuro' ? null : m.aplicado || null)) },
+  ], {
+    unidade: 'ha', destaque: iAtual >= 0 ? iAtual : undefined,
+    subRotulo: (i, curto) => (curto ? fmtNum(acum[i] / 1000, 0) : `${fmtNum(acum[i] / 1000, 1)} mil`),
+    titulo: (r, i) => `${r} · ${fmtNum(ms[i].diasAptosPassados + ms[i].diasAptos, 1)} dias aptos · potencial acumulado ${fmtNum(acum[i], 0)} ha`,
+  });
+}
+
 function desenharGrafico(host: HTMLElement, pl: PlanoProg) {
   const ms = pl.meses;
   let ap = 0, pr = 0, nec = 0, cp = 0;
@@ -137,7 +162,7 @@ function desenharGrafico(host: HTMLElement, pl: PlanoProg) {
     cam.push(nec); meta.push(pl.safra.safra.metaHa);
   }
   linhas(host, ms.map((m) => m.rotulo), [
-    { nome: 'Dava para aplicar', cor: '#7c5cbf', valores: cap },
+    { nome: 'Potencial de aplicação', cor: COR_POT, valores: cap },
     { nome: 'Aplicado', cor: CORES.realizado, valores: aplic },
     { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3], valores: prog },
     { nome: 'Caminho necessário', cor: CORES.planejado, valores: cam, tracejada: true },
@@ -156,12 +181,12 @@ export function resumoCapacidade(pl: PlanoProg) {
   const gargalo = apl > prog * 1.05 + 1
     ? `O aplicado passou do programado: há OS sem a data em que saíram, ou com data fora do período. Confira a "Emissão" das OS para esta comparação valer.`
     : prog < cap * 0.9
-    ? `A programação liberou <b>${esc(pct(prog))}</b> do que a equipe daria conta: faltou liberar <b>${esc(ha(cap - prog, 0))}</b>.`
-    : apl < prog * 0.9 ? `A programação acompanhou a capacidade, mas o aplicado ficou em <b>${esc(pct(apl))}</b> dela.` : 'Programado e aplicado acompanharam a capacidade.';
+    ? `A programação liberou <b>${esc(pct(prog))}</b> do potencial de aplicação: potencial não programado de <b>${esc(ha(cap - prog, 0))}</b>.`
+    : apl < prog * 0.9 ? `A programação acompanhou o potencial; o aplicado ficou em <b>${esc(pct(apl))}</b> dele.` : 'Programado e aplicado acompanharam o potencial de aplicação.';
   return `<div class="prog-cap">
-    <div><span>Dava para aplicar até hoje</span><b>${esc(ha(cap, 0))}</b><small>${esc(fmtNum(corr, 0))} dias corridos − clima médio = ${esc(fmtNum(apt, 1))} dias aptos × ${esc(fmtNum(pl.haDia, 0))} ha/dia</small></div>
-    <div><span>Programado (OS que saíram)</span><b>${esc(ha(prog, 0))}</b><small>${esc(pct(prog))} do que dava</small></div>
-    <div><span>Aplicado</span><b>${esc(ha(apl, 0))}</b><small>${esc(pct(apl))} do que dava</small></div>
+    <div><span>Potencial de aplicação até hoje</span><b>${esc(ha(cap, 0))}</b><small>${esc(fmtNum(corr, 0))} dias corridos − clima médio = ${esc(fmtNum(apt, 1))} dias aptos × ${esc(fmtNum(pl.haDia, 0))} ha/dia</small></div>
+    <div><span>Programado (OS que saíram)</span><b>${esc(ha(prog, 0))}</b><small>${esc(pct(prog))} do potencial</small></div>
+    <div><span>Aplicado</span><b>${esc(ha(apl, 0))}</b><small>${esc(pct(apl))} do potencial</small></div>
     <p>${gargalo} Estimativa: usa o clima médio do histórico e as premissas atuais, não o clima real de cada dia.</p>
   </div>`;
 }
