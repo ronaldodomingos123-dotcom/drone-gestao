@@ -157,6 +157,11 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Programação: salvar imagem (v1.10.1)
+
+- Botão **Salvar imagem** na aba Programação: PNG da aba inteira (cabeçalho com safra, meta e data de geração, cartões, "Ver mais indicadores" aberto, tabela mês a mês completa, gráficos, diagnóstico e premissas), sempre em largura de computador (1.200 px, resolução 2×), também quando gerado no celular. No celular abre o compartilhamento.
+- Correção: a área invisível de "passar o mouse" dos gráficos podia sair preta nas imagens. Teste: `tests/e2e/prog_imagem.py`.
+
 ## Programação: potencial de aplicação (v1.10.0)
 
 - Gráfico novo **Potencial de aplicação por mês**: uma barra por mês da safra com o que dá para programar e a equipe dá conta (dias do mês − horas médias paradas por vento e chuva nas Uniports ÷ 24, × ha/dia realista do drone), valor fixo em cima e o potencial acumulado embaixo; programado e aplicado do mês ao lado.
