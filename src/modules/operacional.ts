@@ -161,7 +161,7 @@ export function renderConfiguracoes(raiz: HTMLElement) {
     const v = (k: keyof MetaOperacional) => Number(String(fd.get(k) ?? '').replace(',', '.'));
     return { haHoraDrone: v('haHoraDrone'), horasEfetivasTurno: v('horasEfetivasTurno'), turnosPorDia: v('turnosPorDia'), dronesPorTurno: v('dronesPorTurno'), dronesFrota: v('dronesFrota'), diasPorSemana: v('diasPorSemana') };
   };
-  const preencherMeta = (m: MetaOperacional) => { (Object.keys(m) as (keyof MetaOperacional)[]).forEach((k) => { (formMeta.elements.namedItem(k) as HTMLInputElement).value = String(m[k]).replace('.', ','); }); };
+  const preencherMeta = (m: MetaOperacional) => { (Object.keys(m) as (keyof MetaOperacional)[]).forEach((k) => { const el = formMeta.elements.namedItem(k) as HTMLInputElement | null; if (el && typeof m[k] === 'number') el.value = String(m[k]).replace('.', ','); }); };
   const atualizarResumo = () => {
     const m = lerMeta();
     const erros = validarMeta(m);
@@ -184,7 +184,7 @@ export function renderConfiguracoes(raiz: HTMLElement) {
     const m = lerMeta();
     const erros = validarMeta(m);
     if (erros.length) { toast(erros[0], 'erro'); return; }
-    ds.metas = m;
+    ds.metas = { ...ds.metas, ...m };   // preserva a programação (parâmetros guardados junto das metas)
     try { repo.salvar(ds); atualizarDataset(ds); toast('Meta operacional salva.', 'ok'); } catch (err) { toast((err as Error).message, 'erro'); }
   });
 

@@ -157,6 +157,14 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Programação (v1.9.0)
+
+- Nova aba **Programação** (Operação): meta da safra mês a mês. Dias que faltam − dias perdidos por clima (vento + chuva, histórico das Uniports ÷ 24) = dias aptos; dias aptos × ha/dia realista (drones × horas × ha/h × aproveitamento = 302 ha) = meta programável; o que falta distribuído pela capacidade = meta necessária.
+- Real automático: **programado** = área das OS pela data em que saíram; **aplicado** = lançamentos; OS liberadas ainda por aplicar e quanto falta programar.
+- Ritmo atual (30 dias), dias necessários e data prevista de término × prazo; gráfico acumulado (aplicado, programado, caminho necessário); diagnóstico (2 turnos × 1 turno, parados por motivo).
+- Premissas editáveis só pelo Gestor (guardadas junto das metas, já protegidas no banco). Relatório "Programação e ritmo" em Relatórios (CSV, Excel, PDF). Teste: `tests/e2e/programacao.py`.
+- Correção: Configurações não abria se as metas tivessem campos a mais.
+
 ## Sequência: números sem "S" e imagem mais curta (v1.8.4)
 
 - A posição na sequência aparece só com o número (18, 19…), sem o "S", na tela, nos cartões, no fechamento e no "Copiar resumo".

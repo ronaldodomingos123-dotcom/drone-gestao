@@ -3,6 +3,7 @@
  * valores numéricos crus); a tela, o CSV, o Excel e o PDF apenas formatam. Assim os quatro mostram
  * exatamente os mesmos números, e os números são os mesmos do painel (mesmas funções de cálculo).
  */
+import { planoProgramacao } from './programacao';
 import { areaPorDia, areaPorSemana, criarIndices, filtrarLancamentos, filtrarOperacoes, ordensNoEscopo, temposOperacao, type Filtros, type Indices } from './analytics';
 import {
   aplicacoes, aplicadoPorItem, areaObstaculo, areaOperacao, areaPlanejadaOS, chaveItem, duracaoParadaMin, duracaoTotalMin,
@@ -38,6 +39,7 @@ export const RELATORIOS = [
   { id: 'planejado', titulo: 'Planejado × realizado', desc: 'Por fazenda (com obstáculos) e por semana contra a meta', usaPeriodo: true },
   { id: 'clima', titulo: 'Histórico de condições climáticas', desc: 'Leituras de campo com avaliação contra os limites', usaPeriodo: true },
   { id: 'paradas', titulo: 'Relatório de paradas', desc: 'Cada interrupção e o total por motivo', usaPeriodo: true },
+  { id: 'programacao', titulo: 'Programação e ritmo', desc: 'Meta da safra mês a mês: capacidade, meta necessária, programado (OS que saíram) e aplicado; ritmo atual e dias necessários', usaPeriodo: false },
   { id: 'registros', titulo: 'Registros de aplicação (base completa)', desc: 'Cada voo com dia, turno, horários, tempos e área; cada parada; dias sem aplicação. Para análises no Excel', usaPeriodo: true },
   { id: 'evolucao', titulo: 'Evolução da campanha', desc: 'Área por dia, acumulado, meta e percentual executado', usaPeriodo: true },
   { id: 'tecnico', titulo: 'Relatório técnico da aplicação', desc: 'Documento completo de uma operação (para fiscalização)', usaPeriodo: false },
@@ -350,6 +352,53 @@ function relParadas(c: Ctx): Relatorio {
   return r;
 }
 
+// ---------------- 7a. Programação e ritmo ----------------
+function relProgramacao(c: Ctx): Relatorio {
+  const pl = planoProgramacao(c.ds, c.agora.slice(0, 10));
+  const r = base(c, 'programacao', 'Programação e ritmo', false);
+  const s = pl.safra.safra;
+  r.filtros = [`${s.nome}: meta ${s.metaHa.toLocaleString('pt-BR')} ha · ${s.inicio.split('-').reverse().join('/')} a ${s.fim.split('-').reverse().join('/')}`, 'Todas as campanhas'];
+  r.indicadores = [
+    { rotulo: 'Aplicado na safra', valor: pl.safra.aplicado, tipo: 'ha' }, { rotulo: 'Falta aplicar', valor: pl.falta, tipo: 'ha' },
+    { rotulo: 'Dias até o prazo', valor: pl.safra.diasRestantes, tipo: 'int' }, { rotulo: 'Dias aptos até o prazo', valor: pl.diasAptosFuturos, tipo: 'num' },
+    { rotulo: 'ha/dia realista (2 turnos)', valor: pl.haDia, tipo: 'ha' }, { rotulo: 'Capacidade até o prazo', valor: pl.capacidadeFutura, tipo: 'ha' },
+    { rotulo: 'Necessário por dia apto', valor: pl.necessarioDiaApto, tipo: 'ha' },
+    { rotulo: 'OS liberadas a aplicar', valor: pl.saldoOS, tipo: 'ha' }, { rotulo: 'Falta programar', valor: pl.faltaProgramar, tipo: 'ha' },
+    { rotulo: 'Ritmo atual (ha/dia corrido, 30 dias)', valor: pl.ritmo.haDiaCorrido, tipo: 'num' },
+    { rotulo: 'Dias necessários no ritmo atual', valor: pl.ritmo.diasNecessarios, tipo: 'int' },
+  ];
+  const sec: Secao = { titulo: 'Mês a mês', colunas: [
+    { titulo: 'Mês', tipo: 'texto' }, { titulo: 'Situação', tipo: 'texto' }, { titulo: 'Dias que faltam', tipo: 'int', total: 'soma' },
+    { titulo: 'Dias perdidos vento', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Dias perdidos chuva', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Perda extra drone (dias)', tipo: 'num', casas: 1, total: 'soma' },
+    { titulo: 'Dias aptos', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Meta programável (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Meta necessária (ha)', tipo: 'ha', total: 'soma' },
+    { titulo: 'Programado — OS que saíram (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Aplicado (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Meta do mês (aplicado + necessário)', tipo: 'ha', total: 'soma' },
+    { titulo: 'Programado no mês − meta do mês (mês atual, ha)', tipo: 'ha' }, { titulo: 'Dias com aplicação', tipo: 'int', total: 'soma' }, { titulo: 'Dias parados por clima', tipo: 'int', total: 'soma' },
+  ], linhas: pl.meses.map((m) => [m.rotulo, m.fase === 'passado' ? 'Fechado' : m.fase === 'atual' ? 'Em andamento' : 'A vir', m.diasFuturos, m.perdidosVento, m.perdidosChuva, m.perdidosExtra, m.diasAptos,
+    m.capacidade, m.metaNecessaria, m.programado, m.aplicado, m.metaMes, m.diferenca, m.diasComAplicacao, m.diasParadosClima]) };
+  totalizar(sec);
+  const d = pl.diag;
+  const dg: Secao = { titulo: 'Diagnóstico do período real', ficha: true, colunas: [{ titulo: 'Indicador', tipo: 'texto' }, { titulo: 'Valor', tipo: 'texto' }], linhas: [
+    ['Período', `${d.de.split('-').reverse().join('/')} a ${d.ate.split('-').reverse().join('/')} (${d.corridos} dias)`],
+    ['Área aplicada', `${d.area.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ha`],
+    ['Dias com aplicação', `${d.comAplicacao} (2 turnos: ${d.dias2Turnos} · 1 turno: ${d.dias1Turno})`],
+    ['ha por dia — 2 turnos', d.haDia2Turnos === null ? '—' : `${d.haDia2Turnos.toLocaleString('pt-BR')} ha`],
+    ['ha por dia — 1 turno', d.haDia1Turno === null ? '—' : `${d.haDia1Turno.toLocaleString('pt-BR')} ha`],
+    ['Melhor dia', d.melhorDia ? `${d.melhorDia.area.toLocaleString('pt-BR')} ha em ${d.melhorDia.data.split('-').reverse().join('/')}` : '—'],
+    ['Dias parados por clima', String(d.paradosClima)], ['Dias aguardando programação', String(d.paradosProgramacao)], ['Dias parados por outros motivos', String(d.paradosOutros)], ['Dias sem registro', String(d.semRegistro)],
+    ['Perda real por clima (dias)', d.perdaClimaRealPct === null ? '—' : `${d.perdaClimaRealPct.toFixed(1).replace('.', ',')}% dos dias (sem contar os aguardando programação)`],
+  ] };
+  const p = pl.param;
+  const pr: Secao = { titulo: 'Premissas', ficha: true, colunas: [{ titulo: 'Premissa', tipo: 'texto' }, { titulo: 'Valor', tipo: 'texto' }], linhas: [
+    ['ha/dia realista', `${p.drones} drones × ${p.horasDia} h × ${p.haHoraEfetiva.toLocaleString('pt-BR')} ha/h × ${Math.round(p.aproveitamento * 100)}% = ${pl.haDia.toLocaleString('pt-BR')} ha`],
+    ['Dias perdidos por clima', 'horas paradas por vento + chuva por equipamento no mês (histórico) ÷ 24, proporcional aos dias que faltam'],
+    ['Perda extra do drone', `${Math.round(p.perdaExtraDrone * 1000) / 10}% dos dias`], ['Fonte do clima', p.fonteClima ?? '—'],
+    ['Programado', 'área das OS (não canceladas) pela data em que saíram'],
+  ] };
+  r.secoes.push(sec, dg, pr);
+  r.notas = ['Meta programável = dias aptos × ha/dia realista (o máximo que cabe). Meta necessária = o que falta distribuído pela capacidade dos meses que faltam (o mínimo para cumprir o prazo). Dias necessários no ritmo atual = falta ÷ média de ha por dia corrido dos últimos 30 dias.'];
+  return r;
+}
+
 // ---------------- 7b. Registros (base completa, uma linha por registro) ----------------
 const DIAS_SEM = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const diaSemana = (d: string) => DIAS_SEM[new Date(`${d}T12:00:00Z`).getUTCDay()];
@@ -479,6 +528,7 @@ export function gerarRelatorio(ds: Dataset, id: IdRelatorio, f: Filtros, respons
     case 'planejado': return relPlanejado(c);
     case 'clima': return relClima(c);
     case 'paradas': return relParadas(c);
+    case 'programacao': return relProgramacao(c);
     case 'registros': return relRegistros(c);
     case 'evolucao': return relEvolucao(c);
     case 'tecnico': return relTecnico(c, extra.operacaoId ?? '');
