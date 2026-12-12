@@ -23,6 +23,14 @@ with sync_playwright() as p:
     prog = linha('Programado — OS que saíram (ha)')
     esperado = pg.evaluate("""()=>{const d=JSON.parse(localStorage.getItem('dap-proto-v1:dataset'));return d.ordens.filter(o=>o.status!=='cancelada'&&o.emissao>='2026-09-14'&&o.emissao<='2027-06-17').reduce((t,o)=>t+o.itens.reduce((x,i)=>x+i.areaPlanejadaHa,0),0)}""")
     ok(f'programado automático = área das OS pela data de emissão ({prog[-1]} × {esperado:.0f})', abs(num(prog[-1]) - esperado) < 1.5)
+    # potencial de aplicação por mês: uma barra por mês da safra, valor fixo e acumulado = soma
+    nmes = pg.locator('.prog-tab thead th').count() - 2
+    rot = [float(t.replace('.', '').replace(',', '.')) for t in pg.eval_on_selector_all('#g-prog-mes svg text.g-rotulo', 'e => e.map(x => x.textContent)')]
+    ok(f'potencial por mês: {len(rot)} valores fixos para {nmes} meses', len(rot) == nmes and all(v > 0 for v in rot))
+    ult = pg.eval_on_selector_all('#g-prog-mes svg text.g-eixo', 'e => e.map(x => x.textContent)')[-1]
+    acum = float(ult.replace(' mil', '').replace('.', '').replace(',', '.')) * 1000
+    ok(f'acumulado do último mês = soma dos meses ({acum:.0f} × {sum(rot):.0f})', abs(acum - sum(rot)) <= 60)
+    ok('cartões "Potencial de aplicação até hoje"', 'Potencial de aplicação até hoje' in pg.locator('.prog-cap').inner_text())
     # OS nova emitida hoje entra no programado do mês atual
     pg.evaluate("""()=>{const k='dap-proto-v1:dataset';const d=JSON.parse(localStorage.getItem(k));const o=JSON.parse(JSON.stringify(d.ordens[0]));o.id='os-teste';o.numero='99999';o.status='programada';o.emissao=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);o.itens=[{talhaoId:o.itens[0].talhaoId,areaPlanejadaHa:500}];d.ordens.push(o);localStorage.setItem(k,JSON.stringify(d));}""")
     pg.reload(); pg.wait_for_selector('.prog-tab')
