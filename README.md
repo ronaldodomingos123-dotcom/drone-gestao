@@ -157,6 +157,12 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Programação: potencial de aplicação (v1.10.0)
+
+- Gráfico novo **Potencial de aplicação por mês**: uma barra por mês da safra com o que dá para programar e a equipe dá conta (dias do mês − horas médias paradas por vento e chuva nas Uniports ÷ 24, × ha/dia realista do drone), valor fixo em cima e o potencial acumulado embaixo; programado e aplicado do mês ao lado.
+- **Acumulado da safra** ganha a linha "Potencial de aplicação" até hoje e os cartões potencial × programado × aplicado (% do potencial), com aviso quando o aplicado passa do programado (data de saída das OS a conferir).
+- O histórico das Uniports entra só como fonte de dias perdidos por clima; produtividade e aproveitamento são do drone. Teste: `tests/e2e/programacao.py` (23).
+
 ## PDF: indicadores legíveis (v1.9.1)
 
 - No PDF dos relatórios, os cartões de indicadores ficam em grade (até 6 por linha, 3 no retrato), com o nome em até duas linhas e o valor inteiro (a letra diminui se precisar). Antes, os 14 indicadores da "Programação e ritmo" ficavam numa linha só e saíam cortados ("APLICADO...", "3.05..."). Teste: `tests/e2e/pdf_indicadores.py`.
