@@ -30,8 +30,9 @@ export function renderProgramacao(raiz: HTMLElement) {
       <div class="prog-tab-wrap">${tabela(pl)}</div>
     </section>
     <section class="cartao">
-      <header class="cartao-cab"><div><h2>Acumulado da safra</h2><p>Aplicado e programado reais × caminho necessário para fechar a meta no prazo</p></div>${legenda([{ nome: 'Aplicado', cor: CORES.realizado }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Caminho necessário', cor: CORES.planejado, tracejada: true }, { nome: 'Meta da safra', cor: '#c0261b', pontilhada: true }])}</header>
+      <header class="cartao-cab"><div><h2>Acumulado da safra</h2><p>O que dava para aplicar até hoje × programado e aplicado reais × caminho necessário para fechar a meta no prazo</p></div>${legenda([{ nome: 'Dava para aplicar', cor: '#7c5cbf' }, { nome: 'Aplicado', cor: CORES.realizado }, { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3] }, { nome: 'Caminho necessário', cor: CORES.planejado, tracejada: true }, { nome: 'Meta da safra', cor: '#c0261b', pontilhada: true }])}</header>
       <div class="grafico" id="g-prog-acum"></div>
+      ${resumoCapacidade(pl)}
     </section>
     ${diagnostico(pl)}
     ${premissas(pl)}`;
@@ -125,20 +126,44 @@ function tabela(pl: PlanoProg) {
 
 function desenharGrafico(host: HTMLElement, pl: PlanoProg) {
   const ms = pl.meses;
-  let ap = 0, pr = 0, nec = 0;
+  let ap = 0, pr = 0, nec = 0, cp = 0;
+  const cap: (number | null)[] = [];
   const aplic: (number | null)[] = [], prog: (number | null)[] = [], cam: (number | null)[] = [], meta: number[] = [];
   for (const m of ms) {
-    ap += m.aplicado; pr += m.programado; nec += m.metaMes;
+    ap += m.aplicado; pr += m.programado; nec += m.metaMes; cp += m.capacidadePassada;
+    cap.push(m.fase === 'futuro' ? null : cp);
     aplic.push(m.fase === 'futuro' ? null : ap);
     prog.push(m.fase === 'futuro' && !m.programado ? null : pr);
     cam.push(nec); meta.push(pl.safra.safra.metaHa);
   }
   linhas(host, ms.map((m) => m.rotulo), [
+    { nome: 'Dava para aplicar', cor: '#7c5cbf', valores: cap },
     { nome: 'Aplicado', cor: CORES.realizado, valores: aplic },
     { nome: 'Programado (OS que saíram)', cor: CORES.categoricas[3], valores: prog },
     { nome: 'Caminho necessário', cor: CORES.planejado, valores: cam, tracejada: true },
     { nome: 'Meta da safra', cor: '#c0261b', valores: meta, pontilhada: true },
   ], { unidade: 'ha', rotuloX: (r, i) => (host.clientWidth < 640 && i % 2 ? null : r), titulo: (r) => `Acumulado até ${r}` });
+}
+
+/** Até hoje: quanto dava para aplicar (dias corridos − perda média de clima × ha/dia realista) × programado × aplicado. */
+export function resumoCapacidade(pl: PlanoProg) {
+  const ms = pl.meses.filter((m) => m.fase !== 'futuro');
+  const cap = ms.reduce((t, m) => t + m.capacidadePassada, 0), apt = ms.reduce((t, m) => t + m.diasAptosPassados, 0);
+  const corr = ms.reduce((t, m) => t + m.diasPassados, 0);
+  if (!corr || cap <= 0) return '';
+  const prog = ms.reduce((t, m) => t + m.programado, 0), apl = ms.reduce((t, m) => t + m.aplicado, 0);
+  const pct = (v: number) => `${fmtNum((v / cap) * 100, 0)}%`;
+  const gargalo = apl > prog * 1.05 + 1
+    ? `O aplicado passou do programado: há OS sem a data em que saíram, ou com data fora do período. Confira a "Emissão" das OS para esta comparação valer.`
+    : prog < cap * 0.9
+    ? `A programação liberou <b>${esc(pct(prog))}</b> do que a equipe daria conta: faltou liberar <b>${esc(ha(cap - prog, 0))}</b>.`
+    : apl < prog * 0.9 ? `A programação acompanhou a capacidade, mas o aplicado ficou em <b>${esc(pct(apl))}</b> dela.` : 'Programado e aplicado acompanharam a capacidade.';
+  return `<div class="prog-cap">
+    <div><span>Dava para aplicar até hoje</span><b>${esc(ha(cap, 0))}</b><small>${esc(fmtNum(corr, 0))} dias corridos − clima médio = ${esc(fmtNum(apt, 1))} dias aptos × ${esc(fmtNum(pl.haDia, 0))} ha/dia</small></div>
+    <div><span>Programado (OS que saíram)</span><b>${esc(ha(prog, 0))}</b><small>${esc(pct(prog))} do que dava</small></div>
+    <div><span>Aplicado</span><b>${esc(ha(apl, 0))}</b><small>${esc(pct(apl))} do que dava</small></div>
+    <p>${gargalo} Estimativa: usa o clima médio do histórico e as premissas atuais, não o clima real de cada dia.</p>
+  </div>`;
 }
 
 function diagnostico(pl: PlanoProg) {
