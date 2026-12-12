@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## PDF: indicadores legíveis (v1.9.1)
+
+- No PDF dos relatórios, os cartões de indicadores ficam em grade (até 6 por linha, 3 no retrato), com o nome em até duas linhas e o valor inteiro (a letra diminui se precisar). Antes, os 14 indicadores da "Programação e ritmo" ficavam numa linha só e saíam cortados ("APLICADO...", "3.05..."). Teste: `tests/e2e/pdf_indicadores.py`.
+
 ## Programação (v1.9.0)
 
 - Nova aba **Programação** (Operação): meta da safra mês a mês. Dias que faltam − dias perdidos por clima (vento + chuva, histórico das Uniports ÷ 24) = dias aptos; dias aptos × ha/dia realista (drones × horas × ha/h × aproveitamento = 302 ha) = meta programável; o que falta distribuído pela capacidade = meta necessária.
