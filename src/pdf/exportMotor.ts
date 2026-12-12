@@ -50,14 +50,28 @@ async function pdf(r: Relatorio): Promise<Uint8Array> {
 
   // indicadores
   if (r.indicadores.length) {
-    const n = r.indicadores.length; const gap = 6; const bw = (util - gap * (n - 1)) / n;
-    r.indicadores.forEach((ind, i) => {
-      const x = M + i * (bw + gap);
-      pg.drawRectangle({ x, y: y - 38, width: bw, height: 38, color: COR.zebra, borderColor: COR.linha, borderWidth: 0.6 });
-      txt(cortar(ind.rotulo.toUpperCase(), F, 6.5, bw - 10), x + 6, y - 12, F, 6.5, COR.cinza);
-      txt(cortar(formatarValor(ind.valor, ind.tipo) + (ind.tipo === 'ha' ? ' ha' : ind.tipo === 'hah' ? ' ha/h' : ''), B, 12, bw - 10), x + 6, y - 30, B, 12, COR.navy);
-    });
-    y -= 50;
+    // grade: no máximo 6 cartões por linha (3 no retrato), linhas equilibradas; rótulo em até 2 linhas, valor inteiro
+    const n = r.indicadores.length; const gap = 6; const max = retrato ? 3 : 6;
+    const porLinha = Math.ceil(n / Math.ceil(n / max));
+    const bw = (util - gap * (porLinha - 1)) / porLinha;
+    const fr = 7.5, lh = fr + 2;
+    for (let ini = 0; ini < n; ini += porLinha) {
+      const grupo = r.indicadores.slice(ini, ini + porLinha);
+      const rot = grupo.map((ind) => { const l = quebrar(ind.rotulo, F, fr, bw - 12); return l.length > 2 ? [l[0], cortar(l.slice(1).join(' '), F, fr, bw - 12)] : l; });
+      const nl = Math.max(...rot.map((l) => l.length));
+      const h = 10 + nl * lh + 20;
+      precisa(h + gap);
+      grupo.forEach((ind, i) => {
+        const x = M + i * (bw + gap);
+        pg.drawRectangle({ x, y: y - h, width: bw, height: h, color: COR.zebra, borderColor: COR.linha, borderWidth: 0.6 });
+        rot[i].forEach((l, k) => txt(l, x + 6, y - 6 - fr - k * lh, F, fr, COR.cinza));
+        const v = formatarValor(ind.valor, ind.tipo) + (ind.tipo === 'ha' ? ' ha' : ind.tipo === 'hah' ? ' ha/h' : '');
+        let fv = 13; while (fv > 8 && larg(v, B, fv) > bw - 12) fv -= 0.5;
+        txt(cortar(v, B, fv, bw - 12), x + 6, y - h + 8, B, fv, COR.navy);
+      });
+      y -= h + gap;
+    }
+    y -= 6;
   }
 
   const tabela = (s: Secao) => {
