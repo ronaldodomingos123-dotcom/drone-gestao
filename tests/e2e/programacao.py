@@ -18,7 +18,7 @@ with sync_playwright() as p:
     nec = linha('Meta necessária (ha)'); tot_nec = num(nec[-1])
     ok(f'soma da meta necessária = falta ({tot_nec} × {falta})', abs(tot_nec - falta) < 2)
     mm = linha('Meta do mês (aplicado + necessário)'); ok(f'meta do mês somada = meta da safra ({mm[-1]})', abs(num(mm[-1]) - 24000) < 2)
-    cap = linha('Meta programável — capacidade (ha)'); aptos = linha('Dias aptos')
+    cap = linha('Capacidade — referência (ha)'); aptos = linha('Dias aptos')
     ok('capacidade = dias aptos × 302 (total)', abs(num(cap[-1]) - num(aptos[-1]) * 302.4) < 40)
     prog = linha('Programado — OS que saíram (ha)')
     esperado = pg.evaluate("""()=>{const d=JSON.parse(localStorage.getItem('dap-proto-v1:dataset'));return d.ordens.filter(o=>o.status!=='cancelada'&&o.emissao>='2026-09-14'&&o.emissao<='2027-06-17').reduce((t,o)=>t+o.itens.reduce((x,i)=>x+i.areaPlanejadaHa,0),0)}""")
@@ -28,7 +28,10 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_selector('.prog-tab')
     idx = [i for i, t in enumerate(pg.locator('.prog-tab thead th').all_inner_texts()) if 'em andamento' in t][0] - 1
     ok('OS que sai hoje entra no programado do mês atual (+500)', num(linha('Programado — OS que saíram (ha)')[idx]) >= 500)
-    ok('OS liberadas a aplicar inclui a OS nova', num(re.search(r'OS liberadas a aplicar\s*([\d.,]+) ha', pg.locator('.prog-kpis').inner_text()).group(1)) >= 500)
+    ok('cobertura da programação conta a OS nova', num(re.search(r'([\d.,]+) ha em \d+ OS abertas', pg.locator('.prog-kpis').inner_text()).group(1)) >= 500)
+    sem = pg.locator('.prog-sem tbody tr').all_inner_texts()
+    ok(f'próximas 2 semanas: 2 linhas com meta e liberado ({len(sem)})', len(sem) == 2)
+    ok('cenário "pelo real" aparece com capacidade', 'Pelo real' in pg.inner_text('body') and 'Capacidade — pelo real (ha)' in pg.inner_text('.prog-tab'))
     # premissas: aproveitamento 50% muda o ha/dia realista
     pg.click('[data-prog-param]'); pg.fill('.modal [name="aproveitamento"]', '50'); pg.click('.modal [data-salvar]'); pg.wait_for_timeout(500)
     ok('premissas: aproveitamento 50% → ha/dia realista 240', '240 ha/dia realista' in pg.locator('.cartao-cab').first.inner_text() or '× 240 ha/dia' in pg.inner_text('body') or '240 ha/dia' in pg.inner_text('body'))
@@ -41,6 +44,8 @@ with sync_playwright() as p:
     # relatório
     pg.goto(URL + '#/relatorios'); pg.wait_for_timeout(400)
     ok('relatório "Programação e ritmo" na central', 'Programação e ritmo' in pg.inner_text('body'))
+    pg.goto(URL + '#/relatorios/ver?id=programacao'); pg.wait_for_timeout(800)
+    ok('relatório sem filtros que não se aplicam', pg.locator('#rel-filtros select, #rel-filtros input').count() == 0 and 'Próximas 2 semanas' in pg.inner_text('body'))
     pg.goto(URL + '#/programacao'); pg.wait_for_selector('.prog-tab')
     with pg.expect_download() as d: pg.click('[data-exp="xlsx"]')
     f = pathlib.Path(tempfile.mkdtemp()) / d.value.suggested_filename; d.value.save_as(f)

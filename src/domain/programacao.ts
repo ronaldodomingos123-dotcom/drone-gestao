@@ -68,7 +68,7 @@ export interface MesProg {
   chave: string; rotulo: string; de: string; ate: string; fase: FaseMes;
   diasNoPeriodo: number; diasPassados: number; diasFuturos: number;
   perdidosVento: number; perdidosChuva: number; perdidosExtra: number; diasAptos: number;
-  capacidade: number; metaNecessaria: number; metaMes: number;
+  capacidade: number; capacidadeReal: number | null; metaNecessaria: number; metaMes: number;
   programado: number; aplicado: number; diasComAplicacao: number; diasParadosClima: number;
   diferenca: number | null;
 }
@@ -78,7 +78,13 @@ export interface PlanoProg {
   cargaPct: number | null; necessarioDiaApto: number | null;
   ritmo: { de: string; ate: string; haDiaCorrido: number | null; haDiaAplicacao: number | null; diasNecessarios: number | null; dataPrevista: string | null; cumpre: boolean | null };
   diag: Diagnostico;
+  /** cenário "pelo real": ha por dia com aplicação e perda por clima medidos na safra */
+  real: { haDia: number | null; perdaClima: number | null; capacidade: number | null; cargaPct: number | null };
+  /** quantos dias aptos as OS já liberadas garantem */
+  cobertura: { diasAptos: number | null; ate: string | null; alvoDias: number; necessarioAlvo: number; liberarHa: number; liberarAte: string | null };
+  semanas: SemanaProg[];
 }
+export interface SemanaProg { de: string; ate: string; dias: number; diasAptos: number; meta: number; liberado: number; faltaLiberar: number }
 export interface Diagnostico {
   de: string; ate: string; corridos: number; comAplicacao: number; dias2Turnos: number; dias1Turno: number;
   haDia2Turnos: number | null; haDia1Turno: number | null; melhorDia: { data: string; area: number } | null;
@@ -117,7 +123,7 @@ export function planoProgramacao(ds: Dataset, hoje: string): PlanoProg {
       chave: `${a}-${String(m).padStart(2, '0')}`, rotulo: `${NOMES[m - 1]}/${String(a).slice(2)}`, de, ate,
       fase: ate <= hoje ? 'passado' : de > hoje ? 'futuro' : 'atual',
       diasNoPeriodo: nDias(de, ate), diasPassados, diasFuturos, perdidosVento: pv, perdidosChuva: pc, perdidosExtra: pe, diasAptos,
-      capacidade: round(diasAptos * haDia, 1), metaNecessaria: 0, metaMes: 0, programado,
+      capacidade: round(diasAptos * haDia, 1), capacidadeReal: null, metaNecessaria: 0, metaMes: 0, programado,
       aplicado: round(r?.area ?? 0, 2), diasComAplicacao: r?.comAplicacao ?? 0, diasParadosClima: r?.paradosClima ?? 0, diferenca: null,
     });
     m++; if (m > 12) { m = 1; a++; }
@@ -146,11 +152,51 @@ export function planoProgramacao(ds: Dataset, hoje: string): PlanoProg {
   const ritmoCorrido = rr?.haDiaCorrido ?? null;
   const diasNec = ritmoCorrido && ritmoCorrido > 0 ? Math.ceil(falta / ritmoCorrido) : null;
   const dataPrev = diasNec === null ? null : addDias(hoje, diasNec);
+  // cenário pelo real
+  const dg = diagnostico(ds, inicioReal, minS(hoje, s.fim));
+  const haReal = dg.comAplicacao >= 3 ? round(dg.area / dg.comAplicacao, 1) : null;
+  const perdaReal = dg.perdaClimaRealPct === null ? null : Math.min(0.9, dg.perdaClimaRealPct / 100);
+  let capReal: number | null = null;
+  if (haReal !== null && perdaReal !== null) {
+    capReal = 0;
+    for (const x of meses) { x.capacidadeReal = round(x.diasFuturos * (1 - perdaReal) * haReal, 1); capReal += x.capacidadeReal; }
+    capReal = round(capReal, 1);
+  }
+  // fração apta de cada dia futuro e meta por dia (meta necessária distribuída pelos dias aptos)
+  const necApto = safeDiv(falta, diasAptosF) ?? 0;
+  const fracApta = (d: string) => {
+    const a = Number(d.slice(0, 4)), mm = Number(d.slice(5, 7)), dmes = ultimoDia(a, mm);
+    return Math.max(0, 1 - (p.ventoH[mm - 1] + p.chuvaH[mm - 1]) / 24 / dmes - p.perdaExtraDrone);
+  };
+  // cobertura: até quando as OS liberadas dão trabalho
+  let acum = 0, ateCob: string | null = null;
+  if (necApto > 0) {
+    for (let d = amanha, i = 0; d <= s.fim && i < 400; d = addDias(d, 1), i++) {
+      acum += fracApta(d) * necApto;
+      if (acum >= saldo) { ateCob = d; break; }
+    }
+  }
+  const ALVO = 14;
+  let need = 0;
+  for (let i = 0; i < ALVO; i++) { const d = addDias(amanha, i); if (d <= s.fim) need += fracApta(d) * necApto; }
+  const semanas: SemanaProg[] = [];
+  let resto = saldo;
+  for (let w = 0; w < 2; w++) {
+    const de = addDias(amanha, w * 7), ate = minS(addDias(de, 6), s.fim);
+    if (de > s.fim) break;
+    let apt = 0; for (let d = de; d <= ate; d = addDias(d, 1)) apt += fracApta(d);
+    const meta = round(apt * necApto, 1), lib = round(Math.min(resto, meta), 1);
+    resto = Math.max(0, resto - meta);
+    semanas.push({ de, ate, dias: nDias(de, ate), diasAptos: round(apt, 1), meta, liberado: lib, faltaLiberar: round(meta - lib, 1) });
+  }
   return {
+    real: { haDia: haReal, perdaClima: perdaReal, capacidade: capReal, cargaPct: capReal ? safeDiv(falta * 100, capReal) : null },
+    cobertura: { diasAptos: necApto > 0 ? round(saldo / necApto, 1) : null, ate: ateCob, alvoDias: ALVO, necessarioAlvo: round(need, 1), liberarHa: round(Math.max(0, need - saldo), 1), liberarAte: saldo < need ? (ateCob ?? amanha) : null },
+    semanas,
     safra: sf, param: p, haDia, hoje, amanha, meses, diasAptosFuturos: diasAptosF, saldoOS: round(saldo, 1), faltaProgramar: round(Math.max(0, falta - saldo), 1), osAbertas: abertas, capacidadeFutura: round(capF, 1), falta,
     cargaPct: safeDiv(falta * 100, capF), necessarioDiaApto: safeDiv(falta, diasAptosF),
     ritmo: { de: rDe, ate: hoje, haDiaCorrido: ritmoCorrido, haDiaAplicacao: rr?.haDiaEfetivo ?? null, diasNecessarios: diasNec, dataPrevista: dataPrev, cumpre: dataPrev === null ? null : dataPrev <= s.fim },
-    diag: diagnostico(ds, inicioReal, minS(hoje, s.fim)),
+    diag: dg,
   };
 }
 

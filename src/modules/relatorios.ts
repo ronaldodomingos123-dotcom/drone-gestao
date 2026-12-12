@@ -58,7 +58,7 @@ export function renderVerRelatorio(raiz: HTMLElement) {
     atual = gerarRelatorio(estado.ds, def.id, estado.filtros, responsavelAtual(), new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString(), { operacaoId: operacaoTecnico }, estado.idx);
     corpo.innerHTML = htmlRelatorio(atual);
   };
-  barraFiltros(raiz.querySelector('#rel-filtros') as HTMLElement, desenhar, def.usaPeriodo ? undefined : ['de', 'ate', 'campanhaId', 'unidadeId', 'fazendaId', 'osId', 'aeronaveId', 'pilotoId']);
+  if (def.id !== 'programacao') barraFiltros(raiz.querySelector('#rel-filtros') as HTMLElement, desenhar, def.usaPeriodo ? undefined : ['de', 'ate', 'campanhaId', 'unidadeId', 'fazendaId', 'osId', 'aeronaveId', 'pilotoId']);
   raiz.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
     if (el.dataset.k === 'op') { operacaoTecnico = el.value; desenhar(); }
