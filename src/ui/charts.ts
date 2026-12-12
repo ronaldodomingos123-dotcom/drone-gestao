@@ -317,3 +317,49 @@ export function rosca(host: HTMLElement, fatias: Fatia[], o: { centro: string; s
 export function legenda(series: { nome: string; cor: string; tracejada?: boolean; pontilhada?: boolean }[]): string {
   return `<div class="legenda">${series.map((s) => `<span><i class="${s.pontilhada ? 'pontilhada' : s.tracejada ? 'tracejada' : ''}" style="--c:${s.cor}"></i>${esc(s.nome)}</span>`).join('')}</div>`;
 }
+
+export interface SerieB { nome: string; cor: string; valores: (number | null)[]; /** escreve o valor em cima de cada barra */ rotular?: boolean; /** barra só com contorno (ex.: potencial) */ contorno?: boolean }
+
+/** Barras agrupadas por categoria (ex.: mês), valores fixos opcionais e uma 2ª linha de texto sob o rótulo do eixo. */
+export function barrasAgrupadas(host: HTMLElement, rotulos: string[], series: SerieB[], o: { unidade: string; titulo: (r: string, i: number) => string; subRotulo?: (i: number, curto: boolean) => string | null; destaque?: number; altura?: number; casas?: number }) {
+  const temSub = !!o.subRotulo;
+  const H = (o.altura ?? 260) + (temSub ? 16 : 0);
+  const casas = o.casas ?? 0;
+  montar(host, (W) => {
+    const m = { l: 50, r: 10, t: 22, b: temSub ? 44 : 28 };
+    const pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const max = Math.max(0, ...series.flatMap((s) => s.valores.filter((v): v is number => v !== null)));
+    const ticks = ticksBonitos(max);
+    const top = ticks[ticks.length - 1] || 1;
+    const n = Math.max(1, rotulos.length);
+    const band = pw / n;
+    const gw = band * 0.8, bw = Math.max(3, gw / series.length);
+    const y = (v: number) => m.t + ph - (v / top) * ph;
+    const curtoX = band < 46;
+    let s = `<svg width="${W}" height="${H}" role="img" aria-label="Gráfico de barras por mês">`;
+    for (const t of ticks) s += `<line class="g-grade" x1="${m.l}" x2="${W - m.r}" y1="${y(t)}" y2="${y(t)}"/><text class="g-eixo" x="${m.l - 8}" y="${y(t) + 4}" text-anchor="end">${fmtNum(t, 0)}</text>`;
+    rotulos.forEach((r, i) => {
+      const x0 = m.l + band * i, xg = x0 + (band - gw) / 2, cx = x0 + band / 2;
+      if (o.destaque === i) s += `<rect x="${x0 + 1}" y="${m.t}" width="${band - 2}" height="${ph}" rx="6" fill="var(--texto-3)" opacity=".07" pointer-events="none"/>`;
+      series.forEach((se, k) => {
+        const v = se.valores[i];
+        if (v === null || v === undefined || v <= 0) return;
+        const bx = xg + bw * k, h = (v / top) * ph;
+        s += se.contorno
+          ? `<path class="g-marca" data-g="m${i}" d="${barraV(bx + 0.75, m.t + ph - h + 0.75, bw - 1.5, h - 0.75)}" fill="${se.cor}" fill-opacity=".14" stroke="${se.cor}" stroke-width="1.5"/>`
+          : `<path class="g-marca" data-g="m${i}" d="${barraV(bx, m.t + ph - h, bw, h)}" fill="${se.cor}"/>`;
+        if (se.rotular) {
+          const txt = v >= 1000 && curtoX ? fmtNum(v / 1000, 1) : fmtNum(v, 0);
+          s += `<text class="g-rotulo" x="${bx + bw / 2}" y="${y(v) - 5}" text-anchor="middle" style="font-size:${curtoX ? 8.5 : 11}px">${esc(txt)}</text>`;
+        }
+      });
+      s += `<text class="g-eixo" x="${cx}" y="${H - (temSub ? 24 : 9)}" text-anchor="middle"${o.destaque === i ? ' font-weight="700"' : ''}${curtoX ? ' style="font-size:10px"' : ''}>${esc(curtoX ? r.split('/')[0] : r)}</text>`;
+      const sub = o.subRotulo?.(i, curtoX);
+      if (sub) s += `<text class="g-eixo" x="${cx}" y="${H - 8}" text-anchor="middle" style="font-size:${curtoX ? 9 : 10.5}px">${esc(sub)}</text>`;
+      const tip = series.filter((se) => se.valores[i] !== null && se.valores[i] !== undefined).map((se) => tipLinha(se.cor, se.nome, `${fmtNum(se.valores[i], casas)} ${o.unidade}`)).join('');
+      s += `<rect class="g-alvo" x="${x0}" y="${m.t}" width="${band}" height="${ph}" data-grupo="m${i}" data-tip="${esc(`<div class="tt">${esc(o.titulo(r, i))}</div>${tip}`)}"/>`;
+    });
+    s += `<line class="g-base" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}"/></svg>`;
+    return s;
+  }, H);
+}
