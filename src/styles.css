@@ -1211,3 +1211,20 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 .prog-cap small{font-size:11.5px;color:var(--texto-2,#5b6472)}
 .prog-cap p{grid-column:1/-1;margin:2px 0 0;font-size:13px}
 @media (max-width:640px){.prog-cap{grid-template-columns:1fr}}
+
+/* Programação: imagem (Salvar imagem) — sempre no layout de computador */
+.prog-img-cab { display: none; }
+#prog-img.exportando { width: max(1200px, var(--larg-tela, 0px)); box-sizing: border-box; padding: 16px; background: #f3f5f9; }
+#prog-img.exportando .prog-img-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 0 0 14px; }
+#prog-img.exportando .prog-img-cab h1 { font-size: 24px; margin: 0; }
+#prog-img.exportando .prog-img-cab p { margin: 2px 0 0; color: var(--texto-2, #5b6b83); font-size: 14px; }
+#prog-img.exportando .prog-img-cab small { color: var(--texto-2, #5b6b83); font-size: 12.5px; text-align: right; }
+#prog-img.exportando .prog-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#prog-img.exportando .prog-duas { grid-template-columns: 1.1fr 1fr; }
+#prog-img.exportando .prog-diag, #prog-img.exportando .prog-det-grade { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#prog-img.exportando .prog-cap { grid-template-columns: repeat(3, 1fr); }
+#prog-img.exportando .prog-cen { flex-direction: row; } #prog-img.exportando .prog-cen .dir { text-align: right; white-space: nowrap; }
+#prog-img.exportando .prog-tab-wrap { overflow: visible; }
+#prog-img.exportando .prog-tab tbody th { white-space: nowrap; min-width: 0; max-width: none; font-size: 13px; box-shadow: none; }
+#prog-img.exportando .prog-det summary { list-style: none; font-weight: 700; }
+#prog-img.exportando .btn, #prog-img.exportando .rel-export { display: none; }

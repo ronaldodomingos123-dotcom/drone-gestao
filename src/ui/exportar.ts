@@ -13,7 +13,7 @@ export async function exportarPNG(el: HTMLElement, arquivo: string, titulo: stri
       pixelRatio: 2,
       backgroundColor: '#f3f5f9',
       skipFonts: true, // a fonte externa não é embutida; a imagem usa a fonte do sistema
-      filter: (n) => !(n instanceof HTMLElement && (ocultarClasses.some((c) => n.classList.contains(c)) || n.dataset.nav !== undefined || n.dataset.semExportar !== undefined)),
+      filter: (n) => !(n instanceof Element && (ocultarClasses.some((c) => n.classList.contains(c)) || (n instanceof HTMLElement && (n.dataset.nav !== undefined || n.dataset.semExportar !== undefined)))),
     });
     if (!blob) throw new Error('o navegador não gerou a imagem');
     const file = new File([blob], arquivo, { type: 'image/png' });

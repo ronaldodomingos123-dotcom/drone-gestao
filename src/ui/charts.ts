@@ -168,7 +168,7 @@ export function barras(host: HTMLElement, pontos: PontoG[], o: { cor: string; un
       const tipDia = dmi && p.valor <= 0.005
         ? (dmi.tipo === 'parado' ? (tipTurnos || `<div class="tl">Dia sem aplicação<b>${esc(dmi.motivo ?? '')}</b></div>${dmi.observacao ? `<div class="tl">Obs.<b>${esc(dmi.observacao)}</b></div>` : ''}`) : '<div class="tl">Sem registro<b>nem aplicação nem dia parado</b></div>')
         : dmi && dmi.tipo === 'parcial' ? tipTurnos : '';
-      s += `<rect class="g-alvo" x="${m.l + band * i}" y="${m.t}" width="${band}" height="${ph}" data-grupo="b${i}" data-tip="${esc(`<div class="tt">${esc(p.titulo ?? p.rotulo)}</div>${tipDia}${tipLinha(o.cor, 'Aplicado', `${fmtNum(p.valor, casas)} ${o.unidade}`)}${tipMeta}`)}"/>`;
+      s += `<rect class="g-alvo" fill="transparent" x="${m.l + band * i}" y="${m.t}" width="${band}" height="${ph}" data-grupo="b${i}" data-tip="${esc(`<div class="tt">${esc(p.titulo ?? p.rotulo)}</div>${tipDia}${tipLinha(o.cor, 'Aplicado', `${fmtNum(p.valor, casas)} ${o.unidade}`)}${tipMeta}`)}"/>`;
     });
     if (max > 0) {
       const cx = m.l + band * imax + band / 2;
@@ -224,8 +224,8 @@ export function linhas(host: HTMLElement, rotulos: string[], series: SerieL[], o
     const band = n > 1 ? pw / (n - 1) : pw;
     rotulos.forEach((r, i) => {
       const linhasTip = series.filter((se) => se.valores[i] !== null && se.valores[i] !== undefined).map((se) => tipLinha(se.cor, se.nome, `${fmtNum(se.valores[i], 1)} ${o.unidade}`)).join('');
-      s += `<line class="g-cruz" data-g="c${i}" x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${m.t + ph}"/>`;
-      s += `<rect class="g-alvo" x="${x(i) - band / 2}" y="${m.t}" width="${band}" height="${ph}" data-grupo="c${i}" data-tip="${esc(`<div class="tt">${esc(o.titulo(r))}</div>${linhasTip}`)}"/>`;
+      s += `<line class="g-cruz" opacity="0" data-g="c${i}" x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${m.t + ph}"/>`;
+      s += `<rect class="g-alvo" fill="transparent" x="${x(i) - band / 2}" y="${m.t}" width="${band}" height="${ph}" data-grupo="c${i}" data-tip="${esc(`<div class="tt">${esc(o.titulo(r))}</div>${linhasTip}`)}"/>`;
     });
     s += `<line class="g-base" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}"/></svg>`;
     return s;
@@ -262,7 +262,7 @@ export function barrasH(host: HTMLElement, cats: CategoriaH[], series: SerieH[],
         s += `<text class="g-rotulo g-rotulo-s" x="${(v ? x(v) : m.l) + 6}" y="${yb + alturaBarra - 1}">${v === null ? '—' : fmtNum(v, casas)}</text>`;
       });
       const tip = `<div class="tt">${esc(c.rotulo)}</div>${series.map((se, j) => tipLinha(se.cor, se.nome, c.valores[j] === null ? '—' : `${fmtNum(c.valores[j]!, casas)} ${o.unidade}`)).join('')}${c.extraTip ?? ''}`;
-      s += `<rect class="g-alvo" x="0" y="${y0 - padGrupo / 2}" width="${W}" height="${gh + padGrupo}" data-grupo="h${i}" data-tip="${esc(tip)}"/>`;
+      s += `<rect class="g-alvo" fill="transparent" x="0" y="${y0 - padGrupo / 2}" width="${W}" height="${gh + padGrupo}" data-grupo="h${i}" data-tip="${esc(tip)}"/>`;
     });
     s += `<line class="g-base" x1="${m.l}" x2="${m.l}" y1="${m.t}" y2="${H - m.b}"/></svg>`;
     if (!cats.length) s += `<div class="g-vazio">Sem dados para os filtros aplicados.</div>`;
@@ -357,7 +357,7 @@ export function barrasAgrupadas(host: HTMLElement, rotulos: string[], series: Se
       const sub = o.subRotulo?.(i, curtoX);
       if (sub) s += `<text class="g-eixo" x="${cx}" y="${H - 8}" text-anchor="middle" style="font-size:${curtoX ? 9 : 10.5}px">${esc(sub)}</text>`;
       const tip = series.filter((se) => se.valores[i] !== null && se.valores[i] !== undefined).map((se) => tipLinha(se.cor, se.nome, `${fmtNum(se.valores[i], casas)} ${o.unidade}`)).join('');
-      s += `<rect class="g-alvo" x="${x0}" y="${m.t}" width="${band}" height="${ph}" data-grupo="m${i}" data-tip="${esc(`<div class="tt">${esc(o.titulo(r, i))}</div>${tip}`)}"/>`;
+      s += `<rect class="g-alvo" fill="transparent" x="${x0}" y="${m.t}" width="${band}" height="${ph}" data-grupo="m${i}" data-tip="${esc(`<div class="tt">${esc(o.titulo(r, i))}</div>${tip}`)}"/>`;
     });
     s += `<line class="g-base" x1="${m.l}" x2="${W - m.r}" y1="${m.t + ph}" y2="${m.t + ph}"/></svg>`;
     return s;

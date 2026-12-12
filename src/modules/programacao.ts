@@ -10,6 +10,7 @@ import { esc, fmtData, fmtNum, hojeISO, toast } from '../ui/dom';
 import { icone } from '../ui/icons';
 import { CORES, barrasAgrupadas, legenda, linhas } from '../ui/charts';
 import { botoesExportar, exportarRelatorio, responsavelAtual } from './relatorios';
+import { exportarPNG } from '../ui/exportar';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const ha = (v: number | null | undefined, c = 0) => (v === null || v === undefined ? '—' : `${fmtNum(v, c)} ha`);
@@ -20,8 +21,10 @@ export function renderProgramacao(raiz: HTMLElement) {
   const hoje = hojeISO();
   const pl = planoProgramacao(estado.ds, hoje);
   const s = pl.safra.safra;
-  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-prog-param>${icone('config', 15)} Premissas</button>` : ''}<a class="btn btn-sec" href="#/planejamento">${icone('meta', 15)} Meta e prazo da safra</a>`;
+  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-prog-param>${icone('config', 15)} Premissas</button>` : ''}<a class="btn btn-sec" href="#/planejamento">${icone('meta', 15)} Meta e prazo da safra</a><button type="button" class="btn btn-sec" data-prog-img>${icone('camadas', 15)} Salvar imagem</button>`;
   raiz.innerHTML = `${cabecalhoPagina('Programação', `${s.nome} · meta ${fmtNum(s.metaHa, 0)} ha até ${fmtData(s.fim)} · quanto cabe em cada mês, quanto é preciso programar e o que foi feito`, acoes)}
+    <div id="prog-img">
+    <div class="prog-img-cab"><div><h1>Programação e ritmo</h1><p>${esc(s.nome)} · meta ${esc(fmtNum(s.metaHa, 0))} ha · ${esc(fmtData(s.inicio))} a ${esc(fmtData(s.fim))}</p></div><small data-prog-gerado></small></div>
     ${faixaRitmo(pl)}
     ${cartoes(pl)}
     <div class="prog-duas">${blocoSemanas(pl)}${blocoCenarios(pl)}</div>
@@ -39,7 +42,8 @@ export function renderProgramacao(raiz: HTMLElement) {
       ${resumoCapacidade(pl)}
     </section>
     ${diagnostico(pl)}
-    ${premissas(pl)}`;
+    ${premissas(pl)}
+    </div>`;
   desenharGrafico(raiz.querySelector('#g-prog-acum') as HTMLElement, pl);
   desenharMensal(raiz.querySelector('#g-prog-mes') as HTMLElement, pl);
   const wrap = raiz.querySelector('.prog-tab-wrap') as HTMLElement | null, atual = raiz.querySelector('.prog-tab thead th.fase-atual') as HTMLElement | null;
@@ -49,9 +53,35 @@ export function renderProgramacao(raiz: HTMLElement) {
   raiz.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-prog-param]')) { editarPremissas(); return; }
+    const bi = t.closest('[data-prog-img]') as HTMLButtonElement | null;
+    if (bi) { void salvarImagem(raiz, bi); return; }
     const b = t.closest('[data-exp]') as HTMLButtonElement | null;
     if (b) void exportarRelatorio(gerarRelatorio(estado.ds, 'programacao', estado.filtros, responsavelAtual(), agoraLocal(), {}, estado.idx), b.dataset.exp as 'csv' | 'xlsx' | 'pdf', b);
   });
+}
+
+/** PNG da aba inteira, sempre em largura de computador (≥ 1200 px), com cabeçalho e data de geração. */
+async function salvarImagem(raiz: HTMLElement, b: HTMLButtonElement) {
+  const el = raiz.querySelector('#prog-img') as HTMLElement | null;
+  if (!el) return;
+  const agora = new Date();
+  const ger = el.querySelector('[data-prog-gerado]') as HTMLElement | null;
+  if (ger) ger.innerHTML = `Gerado em ${esc(agora.toLocaleDateString('pt-BR'))} ${esc(agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${estado.ds.origemBase === 'propria' ? '' : '<br><b>DADOS DE DEMONSTRAÇÃO — fictícios</b>'}`;
+  const det = el.querySelector('details.prog-det') as HTMLDetailsElement | null;
+  const aberto = det?.open ?? false;
+  if (det) det.open = true;
+  const wrap = el.querySelector('.prog-tab-wrap') as HTMLElement | null, rol = wrap?.scrollLeft ?? 0;
+  // largura de computador: os gráficos se redesenham na nova largura antes da captura
+  el.style.setProperty('--larg-tela', `${Math.round(el.getBoundingClientRect().width)}px`);
+  el.classList.add('exportando');
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
+  try {
+    await exportarPNG(el, `programacao-${hojeISO()}.png`, 'Programação e ritmo', b, ['rel-export', 'g-alvo', 'g-cruz', 'g-tip']);
+  } finally {
+    el.classList.remove('exportando');
+    if (det) det.open = aberto;
+    if (wrap) wrap.scrollLeft = rol;
+  }
 }
 
 function faixaRitmo(pl: PlanoProg) {
