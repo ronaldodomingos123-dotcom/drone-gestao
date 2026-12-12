@@ -69,6 +69,8 @@ export interface MesProg {
   diasNoPeriodo: number; diasPassados: number; diasFuturos: number;
   perdidosVento: number; perdidosChuva: number; perdidosExtra: number; diasAptos: number;
   capacidade: number; capacidadeReal: number | null; metaNecessaria: number; metaMes: number;
+  /** dias já corridos (desde o início real) − perda média de clima, e o que dava para aplicar neles no ha/dia realista */
+  diasAptosPassados: number; capacidadePassada: number;
   programado: number; aplicado: number; diasComAplicacao: number; diasParadosClima: number;
   diferenca: number | null;
 }
@@ -118,12 +120,14 @@ export function planoProgramacao(ds: Dataset, hoje: string): PlanoProg {
     const r = diasPassados ? resumoDias(ds, pasDe, pasAte, null) : null;
     const pv = round(p.ventoH[m - 1] / 24 * diasFuturos / dm, 2), pc = round(p.chuvaH[m - 1] / 24 * diasFuturos / dm, 2), pe = round(diasFuturos * p.perdaExtraDrone, 2);
     const diasAptos = Math.max(0, round(diasFuturos - pv - pc - pe, 2));
+    const perdaDia = (p.ventoH[m - 1] + p.chuvaH[m - 1]) / 24 / dm + p.perdaExtraDrone;
+    const diasAptosPassados = Math.max(0, round(diasPassados * (1 - perdaDia), 2));
     const programado = round(osAtivas.filter((o) => o.emissao >= de && o.emissao <= ate).reduce((t, o) => t + o.itens.reduce((x, i) => x + i.areaPlanejadaHa, 0), 0), 2);
     meses.push({
       chave: `${a}-${String(m).padStart(2, '0')}`, rotulo: `${NOMES[m - 1]}/${String(a).slice(2)}`, de, ate,
       fase: ate <= hoje ? 'passado' : de > hoje ? 'futuro' : 'atual',
       diasNoPeriodo: nDias(de, ate), diasPassados, diasFuturos, perdidosVento: pv, perdidosChuva: pc, perdidosExtra: pe, diasAptos,
-      capacidade: round(diasAptos * haDia, 1), capacidadeReal: null, metaNecessaria: 0, metaMes: 0, programado,
+      capacidade: round(diasAptos * haDia, 1), capacidadeReal: null, diasAptosPassados, capacidadePassada: round(diasAptosPassados * haDia, 1), metaNecessaria: 0, metaMes: 0, programado,
       aplicado: round(r?.area ?? 0, 2), diasComAplicacao: r?.comAplicacao ?? 0, diasParadosClima: r?.paradosClima ?? 0, diferenca: null,
     });
     m++; if (m > 12) { m = 1; a++; }
