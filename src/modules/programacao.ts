@@ -24,6 +24,7 @@ export function renderProgramacao(raiz: HTMLElement) {
   raiz.innerHTML = `${cabecalhoPagina('Programação', `${s.nome} · meta ${fmtNum(s.metaHa, 0)} ha até ${fmtData(s.fim)} · quanto cabe em cada mês, quanto é preciso programar e o que foi feito`, acoes)}
     ${faixaRitmo(pl)}
     ${cartoes(pl)}
+    <div class="prog-duas">${blocoSemanas(pl)}${blocoCenarios(pl)}</div>
     <section class="cartao">
       <header class="cartao-cab"><div><h2>Mês a mês</h2><p>Dias aptos × ${esc(fmtNum(pl.haDia, 0))} ha/dia realista = o que cabe no mês. Programado e aplicado entram sozinhos (OS que saíram e lançamentos).</p></div>${botoesExportar()}</header>
       <div class="prog-tab-wrap">${tabela(pl)}</div>
@@ -57,18 +58,42 @@ function faixaRitmo(pl: PlanoProg) {
 }
 
 function cartoes(pl: PlanoProg) {
-  const sf = pl.safra;
+  const sf = pl.safra, r = pl.ritmo, cb = pl.cobertura;
   const c = (rot: string, val: string, sub: string, cls = '') => `<div class="prog-kpi ${cls}"><span>${esc(rot)}</span><b>${val}</b><small>${sub}</small></div>`;
-  const carga = pl.cargaPct;
+  const cobCls = cb.diasAptos === null ? '' : cb.diasAptos < 5 ? 'alerta' : cb.diasAptos < 10 ? 'atencao' : 'ok';
+  const cobSub = `${esc(ha(pl.saldoOS))} em ${pl.osAbertas} OS abertas${cb.ate ? ` · dá até ${esc(fmtData(cb.ate))}` : ''}${cb.liberarHa > 0.5 ? ` · <b>liberar ${esc(ha(cb.liberarHa))} até ${esc(fmtData(cb.liberarAte))}</b>` : ' · 2 semanas garantidas'}`;
+  const det = (rot: string, val: string) => `<div><span>${esc(rot)}</span><b>${val}</b></div>`;
   return `<div class="prog-kpis">
-    ${c('Falta aplicar', esc(ha(pl.falta)), `aplicado ${esc(ha(sf.aplicado))} de ${esc(ha(sf.safra.metaHa))} (${esc(fmtNum(sf.pct ?? 0, 1))}%)`)}
-    ${c('Dias até o prazo', String(sf.diasRestantes), `${esc(n1(pl.diasAptosFuturos))} dias aptos (sem vento e chuva)`)}
-    ${c('Capacidade até o prazo', esc(ha(pl.capacidadeFutura)), carga === null ? '—' : `a meta usa <b>${esc(fmtNum(carga, 0))}%</b> da capacidade`, carga !== null && carga > 90 ? 'alerta' : '')}
-    ${c('OS liberadas a aplicar', esc(ha(pl.saldoOS)), `${pl.osAbertas} OS em aberto · <b>falta programar ${esc(ha(pl.faltaProgramar))}</b>`, pl.saldoOS < pl.haDia * 5 && pl.falta > 0 ? 'alerta' : '')}
-    ${c('Necessário por dia apto', esc(ha(pl.necessarioDiaApto, 0)), `capacidade: ${esc(fmtNum(pl.haDia, 0))} ha/dia (2 turnos)`)}
-    ${c('Ritmo atual', pl.ritmo.haDiaCorrido === null ? '—' : esc(ha(pl.ritmo.haDiaCorrido, 0)), `por dia corrido (30 dias) · necessário ${esc(ha(sf.necessarioDia, 0))}`, pl.ritmo.cumpre === false ? 'alerta' : pl.ritmo.cumpre ? 'ok' : '')}
-    ${c('Dias necessários no ritmo atual', pl.ritmo.diasNecessarios === null ? '—' : String(pl.ritmo.diasNecessarios), pl.ritmo.dataPrevista ? `término ${esc(fmtData(pl.ritmo.dataPrevista))} · prazo ${esc(fmtData(sf.safra.fim))}` : 'sem ritmo recente', pl.ritmo.cumpre === false ? 'alerta' : pl.ritmo.cumpre ? 'ok' : '')}
-  </div>`;
+    ${c('Falta aplicar', esc(ha(pl.falta)), `aplicado ${esc(ha(sf.aplicado))} de ${esc(ha(sf.safra.metaHa))} · ${sf.diasRestantes} dias até ${esc(fmtData(sf.safra.fim))}`)}
+    ${c('Término no ritmo atual', r.dataPrevista ? esc(fmtData(r.dataPrevista)) : '—', r.haDiaCorrido ? `${esc(ha(r.haDiaCorrido, 0))} por dia corrido (30 dias) · ${r.diasNecessarios} dias · prazo ${esc(fmtData(sf.safra.fim))}` : 'sem aplicação nos últimos 30 dias', r.cumpre === false ? 'alerta' : r.cumpre ? 'ok' : '')}
+    ${c('Cobertura da programação', cb.diasAptos === null ? '—' : `${esc(fmtNum(cb.diasAptos, 1))} dias aptos`, cobSub, cobCls)}
+    ${c('Necessário por dia apto', esc(ha(pl.necessarioDiaApto, 0)), `referência ${esc(fmtNum(pl.haDia, 0))} ha/dia · real ${pl.real.haDia === null ? '—' : esc(ha(pl.real.haDia, 0))} por dia com aplicação`)}
+  </div>
+  <details class="prog-det"><summary>Ver mais indicadores</summary><div class="prog-det-grade">
+    ${det('Dias até o prazo', String(sf.diasRestantes))}${det('Dias aptos até o prazo', esc(n1(pl.diasAptosFuturos)))}
+    ${det('Necessário por dia corrido', esc(ha(sf.necessarioDia, 0)))}${det('Ritmo atual — por dia com aplicação', esc(ha(r.haDiaAplicacao, 0)))}
+    ${det('Capacidade — referência', esc(ha(pl.capacidadeFutura)))}${det('Capacidade — pelo real', esc(ha(pl.real.capacidade)))}
+    ${det('OS liberadas a aplicar', esc(ha(pl.saldoOS)))}${det('Falta programar (até a meta)', esc(ha(pl.faltaProgramar)))}
+  </div></details>`;
+}
+
+function blocoSemanas(pl: PlanoProg) {
+  if (!pl.semanas.length || pl.falta <= 0.005) return '';
+  const lin = pl.semanas.map((w, i) => `<tr><th>${i === 0 ? 'Próxima semana' : 'Semana seguinte'}<small>${esc(fmtData(w.de))} a ${esc(fmtData(w.ate))}</small></th><td>${esc(n1(w.diasAptos))}</td><td><b>${esc(fmtNum(w.meta, 0))}</b></td><td>${esc(fmtNum(w.liberado, 0))}</td><td class="${w.faltaLiberar > 0.5 ? 'neg' : 'pos'}">${w.faltaLiberar > 0.5 ? esc(fmtNum(w.faltaLiberar, 0)) : 'ok'}</td></tr>`).join('');
+  return `<section class="cartao"><header class="cartao-cab"><div><h2>Próximas 2 semanas</h2><p>Meta de cada semana e quanto das OS já liberadas cobre essa meta</p></div></header>
+    <table class="prog-sem"><thead><tr><th></th><th>Dias aptos</th><th>Meta (ha)</th><th>Já liberado (ha)</th><th>Falta liberar (ha)</th></tr></thead><tbody>${lin}</tbody></table></section>`;
+}
+
+function blocoCenarios(pl: PlanoProg) {
+  const r = pl.real;
+  const lin = (nome: string, como: string, cap: number | null, carga: number | null) => {
+    const cls = carga === null ? '' : carga > 100 ? 'neg' : carga > 85 ? 'atencao' : 'pos';
+    return `<div class="prog-cen"><div><b>${esc(nome)}</b><small>${como}</small></div><div class="dir"><b>${esc(ha(cap))}</b><small class="${cls}">${carga === null ? 'sem dados' : carga > 100 ? `não cabe: a meta pede ${esc(fmtNum(carga, 0))}%` : `a meta usa ${esc(fmtNum(carga, 0))}%`}</small></div></div>`;
+  };
+  return `<section class="cartao"><header class="cartao-cab"><div><h2>Capacidade até o prazo</h2><p>A meta precisa caber nos dois cenários para ter segurança</p></div></header>
+    ${lin('Referência', `${esc(fmtNum(pl.haDia, 0))} ha/dia (2 turnos, ${esc(fmtNum(pl.param.aproveitamento * 100, 0))}%) × ${esc(n1(pl.diasAptosFuturos))} dias aptos (clima histórico)`, pl.capacidadeFutura, pl.cargaPct)}
+    ${lin('Pelo real', r.haDia === null ? 'precisa de pelo menos 3 dias com aplicação' : `${esc(fmtNum(r.haDia, 0))} ha por dia com aplicação × ${esc(fmtNum((1 - (r.perdaClima ?? 0)) * 100, 0))}% dos dias (perda real por clima ${esc(fmtNum((r.perdaClima ?? 0) * 100, 1))}%)`, r.capacidade, r.cargaPct)}
+  </section>`;
 }
 
 function tabela(pl: PlanoProg) {
@@ -86,13 +111,13 @@ function tabela(pl: PlanoProg) {
     ${pl.param.perdaExtraDrone > 0 ? lin('Perda extra do drone (dias)', (m) => fut(m, m.perdidosExtra), esc(n1(tot((m) => m.perdidosExtra))), 'cl') : ''}
     ${lin('Dias aptos', (m) => fut(m, m.diasAptos), esc(n1(pl.diasAptosFuturos)), 'cl b')}
     ${sec('Meta')}
-    ${lin('Meta programável — capacidade (ha)', (m) => fut(m, m.capacidade, 0), esc(fmtNum(pl.capacidadeFutura, 0)), 'ca b')}
+    ${lin('Capacidade — referência (ha)', (m) => fut(m, m.capacidade, 0), esc(fmtNum(pl.capacidadeFutura, 0)), 'ca b')}
+    ${pl.real.capacidade === null ? '' : lin('Capacidade — pelo real (ha)', (m) => (m.capacidadeReal === null || !m.diasFuturos ? '—' : esc(fmtNum(m.capacidadeReal, 0))), esc(fmtNum(pl.real.capacidade, 0)), 'ca')}
     ${lin('Meta necessária (ha)', (m) => fut(m, m.metaNecessaria, 0), esc(fmtNum(tot((m) => m.metaNecessaria), 0)), 'ca b meta')}
     ${lin('Meta do mês (aplicado + necessário)', (m) => esc(fmtNum(m.metaMes, 0)), esc(fmtNum(tot((m) => m.metaMes), 0)), 'ca')}
     ${sec('Real (automático)')}
     ${lin('Programado — OS que saíram (ha)', (m) => (m.programado || m.fase !== 'futuro' ? esc(fmtNum(m.programado, 0)) : '—'), esc(fmtNum(tot((m) => m.programado), 0)), 're')}
     ${lin('Aplicado (ha)', (m) => (m.fase === 'futuro' ? '—' : esc(fmtNum(m.aplicado, 0))), esc(fmtNum(tot((m) => m.aplicado), 0)), 're b')}
-    ${lin('Programado no mês − meta do mês (ha)', (m) => (m.diferenca === null ? '—' : `<span class="${m.diferenca < 0 ? 'neg' : 'pos'}">${m.diferenca > 0 ? '+' : ''}${esc(fmtNum(m.diferenca, 0))}</span>`), '', 're')}
     ${lin('Dias com aplicação', (m) => (m.fase === 'futuro' ? '—' : String(m.diasComAplicacao)), String(tot((m) => m.diasComAplicacao)), 're')}
     ${lin('Dias parados por clima', (m) => (m.fase === 'futuro' ? '—' : String(m.diasParadosClima)), String(tot((m) => m.diasParadosClima)), 're')}
   </tbody></table>`;

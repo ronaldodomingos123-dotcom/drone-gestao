@@ -364,18 +364,32 @@ function relProgramacao(c: Ctx): Relatorio {
     { rotulo: 'ha/dia realista (2 turnos)', valor: pl.haDia, tipo: 'ha' }, { rotulo: 'Capacidade até o prazo', valor: pl.capacidadeFutura, tipo: 'ha' },
     { rotulo: 'Necessário por dia apto', valor: pl.necessarioDiaApto, tipo: 'ha' },
     { rotulo: 'OS liberadas a aplicar', valor: pl.saldoOS, tipo: 'ha' }, { rotulo: 'Falta programar', valor: pl.faltaProgramar, tipo: 'ha' },
-    { rotulo: 'Ritmo atual (ha/dia corrido, 30 dias)', valor: pl.ritmo.haDiaCorrido, tipo: 'num' },
+    { rotulo: 'Ritmo atual (ha/dia corrido, 30 dias)', valor: pl.ritmo.haDiaCorrido, tipo: 'num' }, { rotulo: 'Término no ritmo atual', valor: pl.ritmo.dataPrevista ? pl.ritmo.dataPrevista.split('-').reverse().join('/') : '—', tipo: 'texto' },
     { rotulo: 'Dias necessários no ritmo atual', valor: pl.ritmo.diasNecessarios, tipo: 'int' },
   ];
-  const sec: Secao = { titulo: 'Mês a mês', colunas: [
-    { titulo: 'Mês', tipo: 'texto' }, { titulo: 'Situação', tipo: 'texto' }, { titulo: 'Dias que faltam', tipo: 'int', total: 'soma' },
-    { titulo: 'Dias perdidos vento', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Dias perdidos chuva', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Perda extra drone (dias)', tipo: 'num', casas: 1, total: 'soma' },
-    { titulo: 'Dias aptos', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Meta programável (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Meta necessária (ha)', tipo: 'ha', total: 'soma' },
-    { titulo: 'Programado — OS que saíram (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Aplicado (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Meta do mês (aplicado + necessário)', tipo: 'ha', total: 'soma' },
-    { titulo: 'Programado no mês − meta do mês (mês atual, ha)', tipo: 'ha' }, { titulo: 'Dias com aplicação', tipo: 'int', total: 'soma' }, { titulo: 'Dias parados por clima', tipo: 'int', total: 'soma' },
-  ], linhas: pl.meses.map((m) => [m.rotulo, m.fase === 'passado' ? 'Fechado' : m.fase === 'atual' ? 'Em andamento' : 'A vir', m.diasFuturos, m.perdidosVento, m.perdidosChuva, m.perdidosExtra, m.diasAptos,
-    m.capacidade, m.metaNecessaria, m.programado, m.aplicado, m.metaMes, m.diferenca, m.diasComAplicacao, m.diasParadosClima]) };
-  totalizar(sec);
+  const ms = pl.meses;
+  const lin = (rot: string, f: (m: typeof ms[number]) => number | null, total: number | null): Valor[] => [rot, ...ms.map(f), total];
+  const somaF = (f: (m: typeof ms[number]) => number) => round(ms.reduce((t, m) => t + f(m), 0), 1);
+  const fut = (m: typeof ms[number], v: number) => (m.diasFuturos ? v : null);
+  const sec: Secao = { titulo: 'Mês a mês', colunas: [{ titulo: 'Indicador', tipo: 'texto' }, ...ms.map((m) => ({ titulo: `${m.rotulo}${m.fase === 'atual' ? ' (atual)' : ''}`, tipo: 'num' as TipoCol, casas: 0 })), { titulo: 'Total', tipo: 'num', casas: 0 }], linhas: [
+    lin('Dias que faltam', (m) => fut(m, m.diasFuturos), somaF((m) => m.diasFuturos)),
+    lin('Dias perdidos por vento', (m) => fut(m, m.perdidosVento), somaF((m) => m.perdidosVento)),
+    lin('Dias perdidos por chuva', (m) => fut(m, m.perdidosChuva), somaF((m) => m.perdidosChuva)),
+    ...(pl.param.perdaExtraDrone > 0 ? [lin('Perda extra do drone (dias)', (m) => fut(m, m.perdidosExtra), somaF((m) => m.perdidosExtra))] : []),
+    lin('Dias aptos', (m) => fut(m, m.diasAptos), pl.diasAptosFuturos),
+    lin('Capacidade — referência (ha)', (m) => fut(m, m.capacidade), pl.capacidadeFutura),
+    ...(pl.real.capacidade === null ? [] : [lin('Capacidade — pelo real (ha)', (m) => (m.diasFuturos ? m.capacidadeReal : null), pl.real.capacidade)]),
+    lin('Meta necessária (ha)', (m) => fut(m, m.metaNecessaria), somaF((m) => m.metaNecessaria)),
+    lin('Meta do mês: aplicado + necessário (ha)', (m) => m.metaMes, somaF((m) => m.metaMes)),
+    lin('Programado — OS que saíram (ha)', (m) => (m.fase === 'futuro' && !m.programado ? null : m.programado), somaF((m) => m.programado)),
+    lin('Aplicado (ha)', (m) => (m.fase === 'futuro' ? null : m.aplicado), somaF((m) => m.aplicado)),
+    lin('Dias com aplicação', (m) => (m.fase === 'futuro' ? null : m.diasComAplicacao), somaF((m) => m.diasComAplicacao)),
+    lin('Dias parados por clima', (m) => (m.fase === 'futuro' ? null : m.diasParadosClima), somaF((m) => m.diasParadosClima)),
+  ] };
+  const dt = (x: string | null) => (x ? x.split('-').reverse().join('/') : '—');
+  const sem: Secao = { titulo: 'Próximas 2 semanas', colunas: [{ titulo: 'Semana', tipo: 'texto' }, { titulo: 'Dias aptos', tipo: 'num', casas: 1 }, { titulo: 'Meta (ha)', tipo: 'ha' }, { titulo: 'Já liberado (ha)', tipo: 'ha' }, { titulo: 'Falta liberar (ha)', tipo: 'ha' }],
+    linhas: pl.semanas.map((w) => [`${dt(w.de)} a ${dt(w.ate)}`, w.diasAptos, w.meta, w.liberado, w.faltaLiberar]) };
+  r.indicadores.push({ rotulo: 'Cobertura da programação (dias aptos)', valor: pl.cobertura.diasAptos, tipo: 'num' }, { rotulo: 'Capacidade pelo real', valor: pl.real.capacidade, tipo: 'ha' });
   const d = pl.diag;
   const dg: Secao = { titulo: 'Diagnóstico do período real', ficha: true, colunas: [{ titulo: 'Indicador', tipo: 'texto' }, { titulo: 'Valor', tipo: 'texto' }], linhas: [
     ['Período', `${d.de.split('-').reverse().join('/')} a ${d.ate.split('-').reverse().join('/')} (${d.corridos} dias)`],
@@ -394,7 +408,7 @@ function relProgramacao(c: Ctx): Relatorio {
     ['Perda extra do drone', `${Math.round(p.perdaExtraDrone * 1000) / 10}% dos dias`], ['Fonte do clima', p.fonteClima ?? '—'],
     ['Programado', 'área das OS (não canceladas) pela data em que saíram'],
   ] };
-  r.secoes.push(sec, dg, pr);
+  r.secoes.push(sec, ...(sem.linhas.length ? [sem] : []), dg, pr);
   r.notas = ['Meta programável = dias aptos × ha/dia realista (o máximo que cabe). Meta necessária = o que falta distribuído pela capacidade dos meses que faltam (o mínimo para cumprir o prazo). Dias necessários no ritmo atual = falta ÷ média de ha por dia corrido dos últimos 30 dias.'];
   return r;
 }
