@@ -12,6 +12,7 @@ import { renderAnalise } from './modules/analise';
 import { renderEstacoes } from './modules/estacoes';
 import { renderFechamento } from './modules/fechamento';
 import { renderPlanejamento } from './modules/planejamento';
+import { renderProgramacao } from './modules/programacao';
 import { abrirLancarAplicado } from './modules/lancarAplicado';
 import { renderNovaAplicacao } from './modules/novaAplicacao';
 import { renderAeronaves, renderCampanhas, renderColaboradores, renderFazendas, renderOrdens, renderProdutos, renderTurnos } from './modules/cadastros';
@@ -38,6 +39,7 @@ const MODULOS: Modulo[] = [
   { rota: 'clima', titulo: 'Condições climáticas', icone: 'clima', grupo: 'Operação', situacao: 'pronto', render: renderClima },
   { rota: 'fechamento', titulo: 'Fechamento do dia', icone: 'ok', grupo: 'Operação', situacao: 'pronto', render: renderFechamento },
   { rota: 'estacoes', titulo: 'Estações meteorológicas', icone: 'termometro', grupo: 'Operação', situacao: 'pronto', render: renderEstacoes },
+  { rota: 'programacao', titulo: 'Programação', icone: 'calendario', grupo: 'Operação', situacao: 'pronto', render: renderProgramacao },
   { rota: 'planejamento', titulo: 'Planejamento e metas', icone: 'meta', grupo: 'Operação', situacao: 'pronto', render: renderPlanejamento },
   { rota: 'campanhas', titulo: 'Campanhas e calda', icone: 'meta', grupo: 'Cadastros', situacao: 'pronto', render: renderCampanhas },
   { rota: 'turnos', titulo: 'Turnos e líderes', icone: 'clientes', grupo: 'Cadastros', situacao: 'pronto', render: renderTurnos },
