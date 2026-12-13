@@ -34,6 +34,13 @@ with sync_playwright() as p:
     mais = pg.locator('.seq-card-mais').inner_text() if pg.locator('.seq-card-mais').is_visible() else ''
     ok(f'na imagem, "A seguir" mostra só 6 ({vis}) e "e mais {n_seg - 6}"', vis == 6 and f'e mais {n_seg - 6}' in mais)
     pg.evaluate("document.querySelector('#seq').classList.remove('exportando')")
+    # fechamento aplicado × obstáculos: na tela sim, na imagem não
+    pg.uncheck('[data-k="sofalta"]'); pg.wait_for_timeout(300)
+    ok('fechamento aparece na tela', pg.locator('.seq-fech').is_visible())
+    pg.evaluate("document.querySelector('#seq').classList.add('exportando')")
+    ok('fechamento fora da imagem', pg.locator('.seq-fech').count() == 1 and not pg.locator('.seq-fech').is_visible())
+    pg.evaluate("document.querySelector('#seq').classList.remove('exportando')")
+    pg.emulate_media(media='print'); ok('fechamento fora da impressão', not pg.locator('.seq-fech').is_visible()); pg.emulate_media(media='screen')
     with pg.expect_download() as d: pg.click('[data-acao="imagem"]')
     f = pathlib.Path(tempfile.mkdtemp()) / d.value.suggested_filename; d.value.save_as(f)
     im = Image.open(f); ok(f'imagem gerada ({im.size[0]}×{im.size[1]})', im.size[0] > 1000)

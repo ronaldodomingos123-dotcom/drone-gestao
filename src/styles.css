@@ -1228,3 +1228,6 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 #prog-img.exportando .prog-tab tbody th { white-space: nowrap; min-width: 0; max-width: none; font-size: 13px; box-shadow: none; }
 #prog-img.exportando .prog-det summary { list-style: none; font-weight: 700; }
 #prog-img.exportando .btn, #prog-img.exportando .rel-export { display: none; }
+/* Sequência: o fechamento aplicado × obstáculos fica só na tela (fora da imagem e da impressão) */
+#seq.exportando .seq-fech { display: none; }
+@media print { .seq-fech { display: none !important; } }

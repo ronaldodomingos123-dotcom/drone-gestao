@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: fechamento só na tela (v1.10.3)
+
+- O bloco "Fechamento — aplicado × obstáculos" da Sequência continua na tela, mas não sai mais no **Salvar imagem** nem na impressão (o PDF da Sequência já não tinha esse bloco). Teste: `tests/e2e/seq_imagem.py` (10).
+
 ## Diário: drone que não operou (v1.10.2)
 
 - **Adicionar observação** ganhou a opção **Drone que não operou no dia**: escolhe o drone sem voo naquele dia, o motivo (manutenção, quebra/falha, falta de piloto, sem programação para os dois, reserva, clima, outro) e um detalhe opcional. Aparece nas Observações com o nome do drone parado ("DR-02 · Não operou — Manutenção: …"), na imagem, no PDF e no Excel do dia; editar e excluir como as outras. Fica guardada no 1º voo do dia, sem mudar o banco. Teste: `tests/e2e/obs_drone_parado.py`.
