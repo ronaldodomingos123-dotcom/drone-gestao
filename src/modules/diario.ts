@@ -3,7 +3,7 @@
  * mas montada automaticamente a partir dos registros de operação.
  */
 import { areaOperacao, ultimo, formatarDuracao, intervaloDatas, produtividadeEfetiva, produtividadeOperacional, safeDiv } from '../domain/calc';
-import { adicionarObservacao, datasComOperacao, editarObservacao, resumoDia, type FiltroDia } from '../domain/diario';
+import { adicionarDroneNaoOperou, adicionarObservacao, MOTIVOS_NAO_OPEROU, datasComOperacao, editarObservacao, resumoDia, type FiltroDia } from '../domain/diario';
 import { adicionarParada, conteudoTurnoDia, editarEvento, excluirEvento, excluirTurnoDia, excluirVoos, voosNaHora } from '../domain/linhaTempo';
 import { novoId } from '../data/repository';
 import { tempoPorDrone, vooNoPeriodo, type TempoDrone } from '../domain/vooApp';
@@ -29,7 +29,7 @@ const CHAVE = `${PREFIXO}diario`;
 let dia = '';
 let evAtuais: import('../domain/diario').EventoLinhaTempo[] = [];
 let opsAtuais: Operacao[] = [];
-let obsAtuais: { aeronave: string; texto: string; opIds: string[] }[] = [];
+let obsAtuais: { aeronave: string; texto: string; opIds: string[]; original?: string }[] = [];
 let filtro: FiltroDia = { turnoId: '', liderId: '', campanhaId: '' };
 
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
@@ -248,15 +248,15 @@ async function acaoObservacao(host: HTMLElement, b: HTMLElement) {
   if (!o) return;
   if (b.dataset.obsExcluir !== undefined) {
     if (!(await confirmar('Excluir observação', `Excluir esta observação do dia ${fmtData(dia)} (${o.aeronave})?\n\n"${o.texto}"`, 'Excluir'))) return;
-    const erro = alterar((ds) => editarObservacao(ds, o.opIds, o.texto, null));
+    const erro = alterar((ds) => editarObservacao(ds, o.opIds, o.original ?? o.texto, null));
     if (erro) toast(erro, 'erro'); else { toast('Observação excluída.', 'ok'); desenhar(host); }
     return;
   }
-  const m = abrirModal('Editar observação', `<p class="nota">${esc(fmtData(dia))} · ${esc(o.aeronave)}</p><label class="campo"><span>Observação</span><textarea data-obs-txt rows="5">${esc(o.texto)}</textarea></label><div data-obs-msg></div>`,
+  const m = abrirModal('Editar observação', `<p class="nota">${esc(fmtData(dia))} · ${esc(o.aeronave)}</p><label class="campo"><span>Observação</span><textarea data-obs-txt rows="5">${esc(o.original ?? o.texto)}</textarea></label><div data-obs-msg></div>`,
     { rodapeHTML: `<button class="btn btn-sec" data-fechar>Cancelar</button><button class="btn btn-pri" data-obs-ok>Salvar</button>` });
   m.el.querySelector('[data-obs-ok]')!.addEventListener('click', () => {
     const novo = (m.el.querySelector('[data-obs-txt]') as HTMLTextAreaElement).value;
-    const erro = alterar((ds) => editarObservacao(ds, o.opIds, o.texto, novo));
+    const erro = alterar((ds) => editarObservacao(ds, o.opIds, o.original ?? o.texto, novo));
     if (erro) { (m.el.querySelector('[data-obs-msg]') as HTMLElement).innerHTML = aviso('critico', esc(erro)); return; }
     m.fechar(); toast('Observação salva.', 'ok'); desenhar(host);
   });
@@ -312,20 +312,47 @@ function editarEventoTela(host: HTMLElement, ev: import('../domain/diario').Even
   });
 }
 
-/** Adicionar observação do dia (anomalias, ocorrências): escolhe os drones e escreve o texto. */
+/** Adicionar observação do dia: sobre os drones que operaram, ou sobre um drone que não operou (com o motivo). */
 function novaObservacaoTela(host: HTMLElement) {
   const drones = [...new Set(opsAtuais.map((o) => o.aeronaveId))];
   if (!drones.length) return;
+  const parados = estado.ds.aeronaves.filter((a) => !drones.includes(a.id) && a.status !== 'indisponivel');
   const m = abrirModal('Adicionar observação', `
     <p class="nota">${esc(fmtData(dia))} · a observação aparece no Diário, na imagem, no PDF e no Excel do dia.</p>
-    <fieldset class="campo"><legend>Drones</legend>${drones.map((aid) => `<label class="chk"><input type="checkbox" data-no-drone="${esc(aid)}" checked> ${esc(nome.aeronave(aid))}</label>`).join('')}</fieldset>
-    <label class="campo"><span>Observação</span><textarea data-no-txt rows="5" placeholder="Ex.: drone DR-01 perdeu sinal no talhão 12; falha de bico; área com obstáculo não mapeado…"></textarea></label>
+    <fieldset class="campo obs-tipo"><legend>Sobre</legend>
+      <label class="chk"><input type="radio" name="obs-tipo" value="voou" checked> Drones que operaram</label>
+      <label class="chk"><input type="radio" name="obs-tipo" value="parado" ${parados.length ? '' : 'disabled'}> Drone que não operou no dia${parados.length ? '' : ' <small class="muted">(todos os drones cadastrados voaram)</small>'}</label>
+    </fieldset>
+    <div data-obs-voou>
+      <fieldset class="campo"><legend>Drones</legend>${drones.map((aid) => `<label class="chk"><input type="checkbox" data-no-drone="${esc(aid)}" checked> ${esc(nome.aeronave(aid))}</label>`).join('')}</fieldset>
+      <label class="campo"><span>Observação</span><textarea data-no-txt rows="5" placeholder="Ex.: drone DR-01 perdeu sinal no talhão 12; falha de bico; área com obstáculo não mapeado…"></textarea></label>
+    </div>
+    <div data-obs-parado hidden>
+      <div class="form-grade">
+        <label class="campo"><span>Drone que não operou</span><select data-np-ac>${parados.map((a) => `<option value="${esc(a.id)}">${esc(a.identificacao)}${a.modelo ? ` · ${esc(a.modelo)}` : ''}</option>`).join('')}</select></label>
+        <label class="campo"><span>Motivo</span><select data-np-mot><option value="">Escolha…</option>${MOTIVOS_NAO_OPEROU.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+      </div>
+      <label class="campo"><span>Detalhe (opcional)</span><textarea data-np-det rows="3" placeholder="Ex.: troca da bomba de calda, volta amanhã; piloto de folga…"></textarea></label>
+      <p class="nota">Aparece nas Observações como <b>"DR-02 · Não operou — Manutenção: …"</b>.</p>
+    </div>
     <div data-no-msg></div>`,
     { rodapeHTML: `<button class="btn btn-sec" data-fechar>Cancelar</button><button class="btn btn-pri" data-no-ok>Salvar observação</button>` });
+  const tipo = () => (m.el.querySelector('input[name="obs-tipo"]:checked') as HTMLInputElement).value;
+  m.el.querySelectorAll('input[name="obs-tipo"]').forEach((r) => r.addEventListener('change', () => {
+    (m.el.querySelector('[data-obs-voou]') as HTMLElement).hidden = tipo() !== 'voou';
+    (m.el.querySelector('[data-obs-parado]') as HTMLElement).hidden = tipo() !== 'parado';
+  }));
   m.el.querySelector('[data-no-ok]')!.addEventListener('click', () => {
-    const ids = [...m.el.querySelectorAll<HTMLInputElement>('[data-no-drone]')].filter((c) => c.checked).map((c) => c.dataset.noDrone!);
-    const txt = (m.el.querySelector('[data-no-txt]') as HTMLTextAreaElement).value;
-    const erro = alterar((ds) => adicionarObservacao(ds, opsAtuais.map((o) => o.id), ids, txt));
+    const opIds = opsAtuais.map((o) => o.id);
+    let erro: string | null;
+    if (tipo() === 'parado') {
+      const q = <T extends HTMLElement>(s: string) => m.el.querySelector(s) as T;
+      erro = alterar((ds) => adicionarDroneNaoOperou(ds, opIds, q<HTMLSelectElement>('[data-np-ac]').value, q<HTMLSelectElement>('[data-np-mot]').value, q<HTMLTextAreaElement>('[data-np-det]').value));
+    } else {
+      const ids = [...m.el.querySelectorAll<HTMLInputElement>('[data-no-drone]')].filter((c) => c.checked).map((c) => c.dataset.noDrone!);
+      const txt = (m.el.querySelector('[data-no-txt]') as HTMLTextAreaElement).value;
+      erro = alterar((ds) => adicionarObservacao(ds, opIds, ids, txt));
+    }
     if (erro) { (m.el.querySelector('[data-no-msg]') as HTMLElement).innerHTML = aviso('critico', esc(erro)); return; }
     m.fechar(); toast('Observação adicionada.', 'ok'); desenhar(host);
   });

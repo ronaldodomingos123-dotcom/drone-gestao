@@ -50,7 +50,7 @@ export interface ResumoDia {
   campanhas: string[];
   impedidas: number;
   eventos: EventoLinhaTempo[];
-  observacoes: { aeronave: string; texto: string; opIds: string[] }[];
+  observacoes: { aeronave: string; texto: string; opIds: string[]; original?: string }[];
   // Campanha até o dia
   planejadoEscopo: number;
   obstaculosEscopo: number;
@@ -252,11 +252,17 @@ const ehAuto = (p: string) => NOTA_AUTOMATICA.test(limparParte(p));
 
 /** Texto digitado (sem notas automáticas) de uma observação gravada — um texto por voo. */
 export function textosDigitados(txt: string | undefined): string[] {
-  const t = partesObs(txt ?? '').filter((p) => p.trim() && !ehAuto(p)).map(limparParte).join(' · ');
-  return t ? [t] : [];
+  const partes = partesObs(txt ?? '').filter((p) => p.trim() && !ehAuto(p)).map(limparParte);
+  // "drone que não operou" é sempre uma observação à parte (uma por drone)
+  const t = partes.filter((p) => !RE_NAO_OPEROU.test(p)).join(' · ');
+  return [...(t ? [t] : []), ...partes.filter((p) => RE_NAO_OPEROU.test(p))];
 }
 
-export function observacoesDigitadas(ds: Dataset, ops: Operacao[]): { aeronave: string; texto: string; opIds: string[] }[] {
+/** Marca do texto de "drone que não operou no dia": "<drone> não operou — <motivo>[: detalhe]" (sem " · " no nome). */
+export const RE_NAO_OPEROU = /^([^·]+?) não operou — (.+)$/;
+export const MOTIVOS_NAO_OPEROU = ['Manutenção', 'Quebra / falha', 'Falta de piloto', 'Sem programação para os dois', 'Reserva', 'Clima', 'Outro'] as const;
+
+export function observacoesDigitadas(ds: Dataset, ops: Operacao[]): { aeronave: string; texto: string; opIds: string[]; original?: string }[] {
   const porTexto = new Map<string, { acs: Set<string>; ids: string[] }>();
   for (const o of ops) {
     const ac = ds.aeronaves.find((a) => a.id === o.aeronaveId)?.identificacao ?? '—';
@@ -265,7 +271,28 @@ export function observacoesDigitadas(ds: Dataset, ops: Operacao[]): { aeronave: 
       x.acs.add(ac); x.ids.push(o.id);
     }
   }
-  return [...porTexto.entries()].map(([texto, x]) => ({ aeronave: [...x.acs].join(', '), texto, opIds: x.ids }));
+  // "drone que não operou": aparece com o nome do drone parado, não do voo onde a nota ficou guardada
+  return [...porTexto.entries()].map(([texto, x]) => {
+    const m = RE_NAO_OPEROU.exec(texto);
+    return m ? { aeronave: m[1], texto: `Não operou — ${m[2]}`, opIds: x.ids, original: texto } : { aeronave: [...x.acs].join(', '), texto, opIds: x.ids };
+  }).sort((a, b) => Number(RE_NAO_OPEROU.test(b.original ?? '')) - Number(RE_NAO_OPEROU.test(a.original ?? '')));
+}
+
+/** Registra que um drone não operou no dia, com o motivo. Fica guardado no 1º voo do dia (de qualquer drone). */
+export function adicionarDroneNaoOperou(ds: Dataset, opIdsDoDia: string[], aeronaveId: string, motivo: string, detalhe: string): string | null {
+  const ac = ds.aeronaves.find((a) => a.id === aeronaveId);
+  if (!ac) return 'Escolha o drone que não operou.';
+  if (!motivo) return 'Escolha o motivo.';
+  const voos = ds.operacoes.filter((o) => opIdsDoDia.includes(o.id));
+  if (voos.some((o) => o.aeronaveId === aeronaveId)) return `${ac.identificacao} tem voo neste dia: use "Drones que operaram".`;
+  const alvo = [...voos].sort((a, b) => (a.horaInicio ?? '').localeCompare(b.horaInicio ?? '') || a.id.localeCompare(b.id))[0];
+  if (!alvo) return 'Nenhum voo neste dia para guardar a observação.';
+  const d = detalhe.trim().replace(/\s*·\s*/g, ', ');
+  const t = `${ac.identificacao} não operou — ${motivo}${d ? `: ${d}` : ''}`;
+  if (textosDigitados(alvo.observacoesOperador).includes(t)) return 'Essa observação já está registrada.';
+  alvo.observacoesOperador = [...partesObs(alvo.observacoesOperador ?? '').map((p) => p.trim()).filter(Boolean), t].join(' · ');
+  registrar(ds, { entidade: 'operacao', entidadeId: alvo.id, acao: 'editar', resumo: `Observação adicionada: "${t}"`, depois: t });
+  return null;
 }
 
 /**
@@ -278,9 +305,11 @@ export function editarObservacao(ds: Dataset, opIds: string[], antigo: string, n
   let mudou = 0;
   for (const o of ds.operacoes) {
     if (!opIds.includes(o.id) || !o.observacoesOperador) continue;
-    if (textosDigitados(o.observacoesOperador)[0] !== antigo) continue;
+    const textos = textosDigitados(o.observacoesOperador);
+    if (!textos.includes(antigo)) continue;
     const auto = partesObs(o.observacoesOperador).filter((p) => p.trim() && ehAuto(p)).map((p) => p.trim());
-    o.observacoesOperador = [...auto, ...(n ? [n] : [])].join(' · ');
+    const outros = textos.filter((t) => t !== antigo);
+    o.observacoesOperador = [...auto, ...outros, ...(n ? [n] : [])].join(' · ');
     mudou++;
   }
   if (!mudou) return 'Observação não encontrada (talvez já tenha sido alterada). Atualize a tela.';
