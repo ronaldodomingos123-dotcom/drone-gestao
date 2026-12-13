@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: período mostra também as em aberto (v1.10.4)
+
+- Com **Concluídas de / até** preenchido, a tabela (e o CSV, Excel e PDF da Sequência) mostra as OS concluídas no período **e todas as que estão em aberto** (em andamento e a seguir), na ordem da sequência. Teste: `tests/e2e/seq_periodo.py`.
+
 ## Sequência: fechamento só na tela (v1.10.3)
 
 - O bloco "Fechamento — aplicado × obstáculos" da Sequência continua na tela, mas não sai mais no **Salvar imagem** nem na impressão (o PDF da Sequência já não tinha esse bloco). Teste: `tests/e2e/seq_imagem.py` (10).

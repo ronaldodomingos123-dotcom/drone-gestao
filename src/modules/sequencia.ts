@@ -29,6 +29,8 @@ let soFalta = true;
 let concDe = '', concAte = '';
 const MAX_IMG = 6; // na imagem, "A seguir" mostra só as primeiras
 const filtrandoConc = () => !!(concDe || concAte);
+/** No período: concluídas dentro dele + todas em aberto (em andamento e a seguir). */
+const noPeriodoOuAberta = (l: { grupo: string; concluidaEm: string | null }) => l.grupo !== 'concluida' || concluidaNoPeriodo(l);
 const concluidaNoPeriodo = (l: { grupo: string; concluidaEm: string | null }) => l.grupo === 'concluida' && (!filtrandoConc() || (!!l.concluidaEm && (!concDe || l.concluidaEm >= concDe) && (!concAte || l.concluidaEm <= concAte)));
 /** Esconde só se ainda houver algo a fazer: campanha toda concluída continua consultável. */
 const esconderConcl = (ls: { grupo: string }[]) => soFalta && ls.some((l) => l.grupo !== 'concluida');
@@ -246,7 +248,7 @@ function desenhar(host: HTMLElement) {
       <div class="progresso seq-prog seq-prog-duplo" title="Verde: aplicado · Laranja: obstáculos"><div style="width:${Math.max(0, Math.min(100, T.plan ? (T.apl / T.plan) * 100 : 0))}%"></div><div class="obst" style="width:${Math.max(0, Math.min(100, T.plan ? (T.obst / T.plan) * 100 : 0))}%"></div></div>
     </section>
     ${ehTodas() || camp.calda?.produtos.length ? '' : aviso('atencao', `Campanha sem calda definida. <button class="link" data-editar="campanha" data-id="${esc(camp.id)}">Definir produtos e doses</button> — sem isso as aplicações não podem ser registradas.`)}
-    ${filtrandoConc() ? aviso('info', `Consultando as OS concluídas ${concDe && concAte ? `de ${esc(fmtData(concDe))} até ${esc(fmtData(concAte))}` : concDe ? `a partir de ${esc(fmtData(concDe))}` : `até ${esc(fmtData(concAte))}`}: <b>${conc.length}</b> OS · aplicado <b>${esc(fmtHa(conc.reduce((s, l) => s + l.apl, 0), 2))}</b> · obstáculo <b>${esc(fmtHa(conc.reduce((s, l) => s + l.obst, 0), 2))}</b>. A tabela mostra só essas OS; o topo continua com a campanha inteira.`) : ''}
+    ${filtrandoConc() ? aviso('info', `Consultando as OS concluídas ${concDe && concAte ? `de ${esc(fmtData(concDe))} até ${esc(fmtData(concAte))}` : concDe ? `a partir de ${esc(fmtData(concDe))}` : `até ${esc(fmtData(concAte))}`}: <b>${conc.length}</b> OS · aplicado <b>${esc(fmtHa(conc.reduce((s, l) => s + l.apl, 0), 2))}</b> · obstáculo <b>${esc(fmtHa(conc.reduce((s, l) => s + l.obst, 0), 2))}</b>. A tabela mostra essas OS e as que estão em aberto (em andamento e a seguir).`) : ''}
     <div class="seq-cards">
       ${cartao('concluida', 'Concluídas', 'c-conc', 'Aplicado', conc.reduce((s, l) => s + l.apl, 0), (l) => l.apl)}
       ${cartao('andamento', 'Em andamento', 'c-and', 'Falta', and.reduce((s, l) => s + Math.max(0, l.saldo), 0), (l) => Math.max(0, l.saldo))}
@@ -268,7 +270,7 @@ function desenharTabela(host: HTMLElement) {
   const linhas = linhasDaCampanha(campanhaId);
   const proximaId = (linhas.find((l) => l.grupo === 'andamento') ?? linhas.find((l) => l.grupo === 'seguir'))?.os.id;
   const t = busca.trim().toLowerCase();
-  const visiveis = filtrandoConc() ? linhas.filter(concluidaNoPeriodo) : esconderConcl(linhas) ? linhas.filter((l) => l.grupo !== 'concluida') : linhas;
+  const visiveis = filtrandoConc() ? linhas.filter(noPeriodoOuAberta) : esconderConcl(linhas) ? linhas.filter((l) => l.grupo !== 'concluida') : linhas;
   const ocultas = linhas.length - visiveis.length;
   const filtradas = t ? visiveis.filter((l) => { const f = ds.fazendas.find((x) => x.id === l.os.fazendaId); return `${f?.codigo} ${f?.nome} ${l.os.numero} ${l.os.titulo ?? ''}`.toLowerCase().includes(t); }) : visiveis;
   const etapa = (ativo: boolean, tipo: 'ok' | 'and') => (ativo ? `<span class="seq-pill ${tipo === 'ok' ? 'p-ok' : 'p-and'}">${tipo === 'ok' ? 'OK' : 'EM AND.'}</span>` : '<span class="seq-pill p-nao">—</span>');
@@ -300,7 +302,7 @@ function desenharTabela(host: HTMLElement) {
     <thead><tr><th>Sequência</th><th class="m-oculta">FN</th><th>Fazenda</th><th class="dir">Área (ha)</th><th class="dir">Aplicado (ha)</th><th class="dir">Saldo (ha)</th><th class="centro m-oculta">Programada</th><th class="centro m-oculta">Em and.</th><th class="centro m-oculta">Concluída</th><th>Progresso</th><th class="seq-acoes">Ação</th></tr></thead>
     <tbody>${filtradas.map(linhaHTML).join('')}</tbody>
     <tfoot><tr><td></td><td class="m-oculta"></td><td>Total (${filtradas.length})${ocultas && !filtrandoConc() ? `<small class="bloco seq-ocultas">${ocultas} concluída${ocultas > 1 ? 's' : ''} oculta${ocultas > 1 ? 's' : ''}</small>` : ''}</td><td class="dir">${esc(fmtNum(tot.plan, 2))}</td><td class="dir">${esc(fmtNum(tot.apl, 2))}</td><td class="dir">${esc(fmtNum(tot.plan - tot.apl, 2))}<small class="bloco seq-obst">${tot.obst > 0.005 ? `obst. ${esc(fmtNum(tot.obst, 2))} · falta ${esc(fmtNum(tot.falta, 2))}` : ''}</small></td><td class="m-oculta" colspan="3"></td><td colspan="2"></td></tr></tfoot>
-  </table></div>` : `<p class="vazio-txt">${t ? 'Nenhuma OS para a busca.' : filtrandoConc() ? 'Nenhuma OS concluída nesse período.' : ocultas ? `Nada a fazer: as ${ocultas} OS estão concluídas. Desmarque <b>Só o que falta fazer</b> para ver.` : 'Campanha sem OS. Importe a sequência ou crie uma OS.'}</p>`;
+  </table></div>` : `<p class="vazio-txt">${t ? 'Nenhuma OS para a busca.' : filtrandoConc() ? 'Nenhuma OS concluída nesse período e nenhuma em aberto.' : ocultas ? `Nada a fazer: as ${ocultas} OS estão concluídas. Desmarque <b>Só o que falta fazer</b> para ver.` : 'Campanha sem OS. Importe a sequência ou crie uma OS.'}</p>`;
 }
 
 /** A Sequência como relatório exportável (mesmos números da tela). */
@@ -309,13 +311,13 @@ function relSequencia(): Relatorio | null {
   const camp = campAtual();
   if (!camp) return null;
   const todas = linhasDaCampanha(campanhaId);
-  const linhas = filtrandoConc() ? todas.filter(concluidaNoPeriodo) : todas;
+  const linhas = filtrandoConc() ? todas.filter(noPeriodoOuAberta) : todas;
   const T = totaisSeq(linhas);
   const fz = (l: LinhaSeq) => ds.fazendas.find((x) => x.id === l.os.fazendaId);
   const GR: Record<string, string> = { concluida: 'Concluída', andamento: 'Em andamento', seguir: 'A seguir' };
   const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
   const r: Relatorio = {
-    id: 'sequencia', titulo: `Sequência de aplicação — ${camp.nome}`, periodo: null, filtros: [`Campanha: ${camp.nome} (${camp.tipo}, prazo ${fmtData(camp.fim)})`, ...(filtrandoConc() ? [`Só OS concluídas ${concDe ? `de ${fmtData(concDe)} ` : ''}${concAte ? `até ${fmtData(concAte)}` : ''} (último dia com aplicação)`] : [])], geradoEm: agora, responsavel: responsavelAtual(),
+    id: 'sequencia', titulo: `Sequência de aplicação — ${camp.nome}`, periodo: null, filtros: [`Campanha: ${camp.nome} (${camp.tipo}, prazo ${fmtData(camp.fim)})`, ...(filtrandoConc() ? [`OS concluídas ${concDe ? `de ${fmtData(concDe)} ` : ''}${concAte ? `até ${fmtData(concAte)}` : ''} (último dia com aplicação) + todas em aberto`] : [])], geradoEm: agora, responsavel: responsavelAtual(),
     indicadores: [{ rotulo: 'Programado', valor: T.plan, tipo: 'ha' }, { rotulo: 'Aplicado', valor: T.apl, tipo: 'ha' }, { rotulo: 'Obstáculos', valor: T.obst, tipo: 'ha' }, { rotulo: 'Falta aplicar', valor: T.falta, tipo: 'ha' }, { rotulo: 'Executado', valor: T.pct, tipo: 'pct' }],
     secoes: [{ titulo: 'Sequência', colunas: [{ titulo: 'Seq.', tipo: 'int' }, { titulo: 'FN', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'OS', tipo: 'texto' }, { titulo: 'OS saiu em', tipo: 'texto' }, { titulo: 'Situação', tipo: 'texto' }, { titulo: 'Concluída em', tipo: 'texto' }, { titulo: 'Área (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Aplicado (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Saldo (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Obstáculo (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Progresso', tipo: 'pct' }],
       linhas: linhas.map((l) => [seqDe(l.os) ?? null, fz(l)?.codigo ?? '', fz(l)?.nome ?? '', l.os.numero, l.os.emissao ? fmtData(l.os.emissao) : '', GR[l.grupo], l.concluidaEm ? fmtData(l.concluidaEm) : '', round(l.plan, 4), round(l.apl, 4), round(l.saldo, 4), round(l.obst, 4), l.pct]) }],

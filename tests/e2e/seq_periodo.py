@@ -21,18 +21,19 @@ with sync_playwright() as p:
     ok(f'demo tem OS concluídas para testar ({len(conc)})', len(datas) >= 3)
     de, ate = datas[1], datas[-2]
     esperadas = {o['id'] for o in conc if o['id'] in ult and de <= ult[o['id']] <= ate}
+    abertas = {o['id'] for o in d['ordens'] if o['campanhaId'] == camp and o['status'] not in ('concluida', 'cancelada')}
     apl = {}
     for x in d['operacoes'] + d.get('lancamentos', []):
         for i in x['itens']: apl[x['osId']] = apl.get(x['osId'], 0) + (i.get('areaHa') or 0)
     pg.fill('[data-k="conc-de"]', de); pg.dispatch_event('[data-k="conc-de"]', 'change'); pg.wait_for_timeout(200)
     pg.fill('[data-k="conc-ate"]', ate); pg.dispatch_event('[data-k="conc-ate"]', 'change'); pg.wait_for_timeout(300)
     ids = set(pg.locator('#seq-tab tbody tr[data-os]').evaluate_all('rs => rs.map(r => r.dataset.os)'))
-    ok(f'tabela só com as concluídas entre {de} e {ate} ({len(ids)} de {len(esperadas)})', ids == esperadas)
-    tot = sum(apl.get(i, 0) for i in esperadas)
+    ok(f'tabela com as concluídas entre {de} e {ate} + as {len(abertas)} em aberto ({len(ids)} de {len(esperadas) + len(abertas)})', ids == esperadas | abertas and len(abertas) > 0)
+    tot = sum(apl.get(i, 0) for i in esperadas | abertas)
     rod = pg.locator('#seq-tab tfoot td').nth(4).inner_text()
     ok(f'total aplicado {rod} = {tot:.2f}', abs(num(rod) - tot) < 0.006)
     ok('cartão diz "Concluídas no período" com a contagem certa', 'no período' in pg.locator('.seq-card.c-conc header').inner_text().lower() and pg.locator('.seq-card.c-conc header b').inner_text() == str(len(esperadas)))
-    ok('aviso resume o período e o topo segue com a campanha inteira', f'{len(esperadas)}' in pg.locator('.aviso').first.inner_text() and 'campanha inteira' in pg.locator('.aviso').first.inner_text())
+    ok('aviso resume o período e diz que as em aberto também aparecem', f'{len(esperadas)}' in pg.locator('.aviso').first.inner_text() and 'em aberto' in pg.locator('.aviso').first.inner_text())
     ok('fechamento lista só as do período com a data de conclusão', pg.locator('.seq-fech tbody tr').count() == len(esperadas) and 'concluída em' in pg.locator('.seq-fech thead').inner_text().lower())
     ok('linha mostra "concluída dd/mm/aaaa"', 'concluída ' in pg.locator('#seq-tab tbody tr').first.inner_text())
     ok('com o período preenchido, "Só o que falta fazer" aparece desmarcado', not pg.is_checked('[data-k="sofalta"]'))
