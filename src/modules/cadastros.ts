@@ -13,6 +13,8 @@ import { tabela } from '../ui/table';
 import { abrirDetalheOperacao } from './aplicacoes';
 import { acoesLinha, trocarClasseProduto } from './edicao';
 import { ehGestor } from '../data/nuvem';
+import { corrigirDose, dosesNaCampanha } from '../domain/corrigirDose';
+import { numeroBR } from '../domain/importacao';
 const novo = (entidade: string, rotulo: string, extra = '') => `<button class="btn btn-pri" data-novo="${entidade}" ${extra}>${icone('mais', 16)} ${rotulo}</button>`;
 
 const notaFase2 = '';
@@ -278,7 +280,8 @@ export function renderProdutos(raiz: HTMLElement) {
 // ---------------- Campanhas ----------------
 export function renderCampanhas(raiz: HTMLElement) {
   const { ds } = estado;
-  raiz.innerHTML = `${cabecalhoPagina('Campanhas e calda', 'Cada campanha tem prazo e calda padrão (produtos e doses). Novas OS herdam a calda da campanha.', novo('campanha', 'Nova campanha'))}<section class="cartao"><div id="cp-tab"></div></section>`;
+  raiz.innerHTML = `${cabecalhoPagina('Campanhas e calda', 'Cada campanha tem prazo e calda padrão (produtos e doses). Novas OS herdam a calda da campanha.', `${ehGestor() ? `<button type="button" class="btn btn-sec" data-corrigir-dose>${icone('produto', 15)} Corrigir dose de produto</button>` : ''}${novo('campanha', 'Nova campanha')}`)}<section class="cartao"><div id="cp-tab"></div></section>`;
+  raiz.querySelector('[data-corrigir-dose]')?.addEventListener('click', () => abrirCorrigirDose(() => renderCampanhas(raiz)));
   const apl = aplicadoPorItem(aplicacoes(ds));
   const plan = (id: string) => ds.ordens.filter((o) => o.campanhaId === id && o.status !== 'cancelada').reduce((s, o) => s + areaPlanejadaOS(o), 0);
   const obst = (id: string) => ds.ordens.filter((o) => o.campanhaId === id && o.status !== 'cancelada').reduce((s, o) => s + areaObstaculo(o, apl), 0);
@@ -294,6 +297,53 @@ export function renderCampanhas(raiz: HTMLElement) {
     { id: 'pct', titulo: 'Execução', valor: (c) => percentualExecutado(feito(c.id), plan(c.id)), render: (c) => barraProgresso(percentualExecutado(feito(c.id), plan(c.id))) },
     { id: 'ac', titulo: '', valor: () => null, render: (c) => acoesLinha('campanha', c.id) },
   ], { vazio: 'Nenhuma campanha. Crie uma ou importe a sequência em Relatórios → Sequência.' });
+}
+
+/** Corrige a dose de um produto em toda a campanha: calda da campanha, das OS e das aplicações já lançadas. */
+function abrirCorrigirDose(depois: () => void) {
+  const ds = estado.ds;
+  const camps = [...ds.campanhas].sort((a, b) => (b.inicio ?? '').localeCompare(a.inicio ?? ''));
+  const m = abrirModal('Corrigir dose de produto', `
+    <p class="nota">Troca a dose em <b>toda a campanha</b>: na calda da campanha, na calda de cada OS e na de cada aplicação já lançada. Só muda onde a dose atual é a escolhida abaixo. A quantidade usada nos relatórios e no mapa é recalculada com a dose nova. Fica registrado no Histórico.</p>
+    <div class="form-grade">
+      <label class="campo"><span>Campanha</span><select data-cd="camp">${camps.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></label>
+      <label class="campo"><span>Produto</span><select data-cd="prod"></select></label>
+      <label class="campo"><span>Dose atual (a corrigir)</span><select data-cd="atual"></select></label>
+      <label class="campo"><span>Dose nova</span><input data-cd="nova" inputmode="decimal" placeholder="ex.: 0,030"></label>
+    </div>
+    <label class="campo"><span>Motivo</span><input data-cd="motivo" maxlength="200" placeholder="ex.: dose da OS é 0,030 L/ha, estava 0,020"></label>
+    <div data-cd="prev"></div>`, { largura: 'lg', rodapeHTML: '<button class="btn btn-sec" data-fechar>Cancelar</button><button class="btn btn-pri" data-cd="ok" disabled>Corrigir</button>' });
+  const q = <T extends HTMLElement>(k: string) => m.el.querySelector(`[data-cd="${k}"]`) as T;
+  const num = () => numeroBR(q<HTMLInputElement>('nova').value) ?? NaN;
+  const prods = () => {
+    const c = q<HTMLSelectElement>('camp').value;
+    const ids = new Set<string>();
+    for (const cal of [ds.campanhas.find((x) => x.id === c)?.calda, ...ds.ordens.filter((o) => o.campanhaId === c).map((o) => o.calda), ...ds.operacoes.filter((o) => o.campanhaId === c).map((o) => o.calda)]) for (const p of cal?.produtos ?? []) ids.add(p.produtoId);
+    q<HTMLSelectElement>('prod').innerHTML = [...ids].map((id) => ({ id, n: nome.produto(id) })).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR')).map((x) => `<option value="${esc(x.id)}">${esc(x.n)}</option>`).join('') || '<option value="">Nenhum produto na calda</option>';
+    doses();
+  };
+  const doses = () => {
+    const ds2 = dosesNaCampanha(ds, q<HTMLSelectElement>('camp').value, q<HTMLSelectElement>('prod').value);
+    q<HTMLSelectElement>('atual').innerHTML = ds2.map((d) => `<option value="${d.dose}">${esc(fmtNum(d.dose, 3))} ${esc(d.unidade)} — ${d.campanha ? 'campanha · ' : ''}${d.os} OS · ${d.operacoes} aplicações</option>`).join('') || '<option value="">—</option>';
+    previa();
+  };
+  const previa = () => {
+    const atual = Number(q<HTMLSelectElement>('atual').value);
+    const r = corrigirDose(ds, { campanhaId: q<HTMLSelectElement>('camp').value, produtoId: q<HTMLSelectElement>('prod').value, doseAtual: atual, doseNova: num(), motivo: '', simular: true });
+    const ok = !r.erro && !!q<HTMLInputElement>('motivo').value.trim();
+    q('prev').innerHTML = q<HTMLInputElement>('nova').value.trim() ? (r.erro ? aviso('atencao', esc(r.erro)) : aviso('info', `Vai trocar <b>${esc(fmtNum(atual, 3))} → ${esc(fmtNum(num(), 3))}</b> em: ${r.campanha ? 'calda da campanha · ' : ''}<b>${r.os}</b> OS · <b>${r.operacoes}</b> aplicações lançadas.${q<HTMLInputElement>('motivo').value.trim() ? '' : ' Falta o motivo.'}`)) : '';
+    (q('ok') as HTMLButtonElement).disabled = !ok;
+  };
+  q('camp').addEventListener('change', prods); q('prod').addEventListener('change', doses); q('atual').addEventListener('change', previa);
+  q('nova').addEventListener('input', previa); q('motivo').addEventListener('input', previa);
+  q('ok').addEventListener('click', () => {
+    let res: ReturnType<typeof corrigirDose> | null = null;
+    const erro = alterar((d) => { res = corrigirDose(d, { campanhaId: q<HTMLSelectElement>('camp').value, produtoId: q<HTMLSelectElement>('prod').value, doseAtual: Number(q<HTMLSelectElement>('atual').value), doseNova: num(), motivo: q<HTMLInputElement>('motivo').value }); return res.erro; });
+    if (erro) { q('prev').innerHTML = aviso('critico', esc(erro)); return; }
+    const r = res!;
+    m.fechar(); toast(`Dose corrigida: ${r.os} OS e ${r.operacoes} aplicações${r.campanha ? ' + calda da campanha' : ''}.`, 'ok'); depois();
+  });
+  prods();
 }
 
 // ---------------- Horas em voo (app do drone) ----------------
