@@ -3,7 +3,7 @@
  * Programado = itens das OS não canceladas da campanha; aplicado = operações + lançamentos dessas OS.
  * O desenho junta isso aos contornos da camada base pela chave zona (= código da fazenda) + número do talhão.
  */
-import { aplicacoes, aplicadoPorItem, chaveItem, quantidadeTotal, round } from './calc';
+import { aplicadoPorItem, chaveItem, quantidadeTotal, round } from './calc';
 import type { Calda, Dataset } from './types';
 
 export type SituacaoTalhao = 'aplicado' | 'parcial' | 'programado' | 'obstaculo' | 'fora';
@@ -18,6 +18,8 @@ export const SITUACOES: { id: SituacaoTalhao; rotulo: string; cor: string }[] = 
 export interface InfoTalhao {
   talhaoId: string; fazendaId: string; situacao: SituacaoTalhao; programadoHa: number; aplicadoHa: number; pct: number | null;
   os: string[]; ultimaData: string | null; drones: string[]; produtos: { nome: string; dose: number; unidade: string }[];
+  /** última aplicação na campanha em qualquer data (para mostrar quando ficou fora do período) */
+  ultimaGeral: string | null;
 }
 export interface ProdutoCampanha { nome: string; codigo: string; classe: string; dose: number | null; unidadeDose: string; quantidade: number; unidade: string; areaHa: number }
 
@@ -25,15 +27,29 @@ export const semZero = (s: string) => String(s ?? '').trim().replace(/^0+(?=\d)/
 /** Chave de ligação com o mapa: zona (código da fazenda) | número do talhão. */
 export const chaveMapa = (zona: string, talhao: string) => `${semZero(zona)}|${semZero(talhao)}`;
 
-export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = '') {
-  const ordens = ds.ordens.filter((o) => o.status !== 'cancelada' && o.campanhaId === campanhaId);
+/**
+ * `periodo`: só conta as aplicações dentro dele e as OS que saíram nele ou que tiveram aplicação nele
+ * (ex.: 2ª aplicação da mesma campanha: o período a partir do início dela mostra só o que já foi feito nesta passada).
+ */
+export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = '', periodo?: { de: string; ate: string }) {
+  const dentro = (d: string) => !periodo || ((!periodo.de || d >= periodo.de) && (!periodo.ate || d <= periodo.ate));
+  const daCamp = ds.ordens.filter((o) => o.status !== 'cancelada' && o.campanhaId === campanhaId);
+  const idsCamp = new Set(daCamp.map((o) => o.id));
+  const ultimaGeral = new Map<string, string>();
+  const comAplNoPer = new Set<string>();
+  for (const r of [...ds.operacoes, ...(ds.lancamentos ?? [])]) {
+    if (!idsCamp.has(r.osId)) continue;
+    if (dentro(r.data)) comAplNoPer.add(r.osId);
+    for (const it of r.itens) if (it.areaHa > 0 && (ultimaGeral.get(it.talhaoId) ?? '') < r.data) ultimaGeral.set(it.talhaoId, r.data);
+  }
+  const ordens = periodo ? daCamp.filter((o) => dentro(o.emissao ?? '') || comAplNoPer.has(o.id)) : daCamp;
   const osIds = new Set(ordens.map((o) => o.id));
   const fazDaOS = new Map(ordens.map((o) => [o.id, o.fazendaId]));
   const caldaOS = new Map(ordens.map((o) => [o.id, o.calda]));
-  const apl = aplicadoPorItem(aplicacoes(ds).filter((a) => osIds.has(a.osId)));
+  const apl = aplicadoPorItem([...ds.operacoes, ...(ds.lancamentos ?? [])].filter((a) => osIds.has(a.osId) && dentro(a.data)));
   const nomeProd = (id: string) => ds.produtos.find((x) => x.id === id);
   const info = new Map<string, InfoTalhao>();
-  const pega = (talhaoId: string, fz: string) => info.get(talhaoId) ?? info.set(talhaoId, { talhaoId, fazendaId: fz, situacao: 'fora', programadoHa: 0, aplicadoHa: 0, pct: null, os: [], ultimaData: null, drones: [], produtos: [] }).get(talhaoId)!;
+  const pega = (talhaoId: string, fz: string) => info.get(talhaoId) ?? info.set(talhaoId, { talhaoId, fazendaId: fz, situacao: 'fora', programadoHa: 0, aplicadoHa: 0, pct: null, os: [], ultimaData: null, drones: [], produtos: [], ultimaGeral: null }).get(talhaoId)!;
   const obst = new Set<string>();
   for (const o of ordens) for (const it of o.itens) {
     const x = pega(it.talhaoId, o.fazendaId); x.programadoHa += it.areaPlanejadaHa; if (!x.os.includes(o.numero)) x.os.push(o.numero);
@@ -52,7 +68,7 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
     }
   };
   for (const op of ds.operacoes) {
-    if (!osIds.has(op.osId)) continue;
+    if (!osIds.has(op.osId) || !dentro(op.data)) continue;
     const ac = ds.aeronaves.find((a) => a.id === op.aeronaveId)?.identificacao ?? '';
     somar(op.osId, op.calda, op.itens.reduce((t, i) => t + (i.areaHa > 0 ? i.areaHa : 0), 0));
     for (const it of op.itens) {
@@ -64,7 +80,7 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
     }
   }
   for (const l of ds.lancamentos ?? []) {
-    if (!osIds.has(l.osId)) continue;
+    if (!osIds.has(l.osId) || !dentro(l.data)) continue;
     somar(l.osId, caldaOS.get(l.osId), l.itens.reduce((t, i) => t + (i.areaHa > 0 ? i.areaHa : 0), 0));
     for (const it of l.itens) if (it.areaHa > 0) { const x = pega(it.talhaoId, fazDaOS.get(l.osId) ?? ''); if (!prodTal.has(it.talhaoId)) anotar(it.talhaoId, caldaOS.get(l.osId)); if ((x.ultimaData ?? '') < l.data) x.ultimaData = l.data; }
   }
@@ -74,7 +90,10 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
     x.pct = x.programadoHa > 0 ? round(x.aplicadoHa / x.programadoHa, 4) : null;
     x.situacao = !x.programadoHa ? (x.aplicadoHa > 0 ? 'parcial' : 'fora') : (x.pct ?? 0) >= 0.95 ? 'aplicado' : obst.has(x.talhaoId) ? 'obstaculo' : x.aplicadoHa > 0.005 ? 'parcial' : 'programado';
     x.produtos = [...(prodTal.get(x.talhaoId)?.values() ?? [])]; x.drones.sort();
+    x.ultimaGeral = ultimaGeral.get(x.talhaoId) ?? null;
   }
+  // talhões da campanha que ficaram fora do período: sem OS no período, mas com a última aplicação para o quadro
+  if (periodo) for (const o of daCamp) if (!osIds.has(o.id)) for (const it of o.itens) if (!info.has(it.talhaoId)) { const x = pega(it.talhaoId, o.fazendaId); x.ultimaGeral = ultimaGeral.get(it.talhaoId) ?? null; }
   const camp = ds.campanhas.find((c) => c.id === campanhaId);
   const refs = [camp?.calda, ...ordens.map((o) => o.calda)].flatMap((c) => c?.produtos ?? []);
   for (const u of usados.values()) { const r = refs.find((p) => nomeProd(p.produtoId)?.nome === u.nome && p.unidade === u.unidadeDose); u.dose = r ? r.dosePlanejada : null; }

@@ -63,6 +63,30 @@ with sync_playwright() as p:
     ok('reabrindo, o mapa vem do aparelho', 'Atualizar mapa (KML)' in pg.inner_text('body'))
     with pg.expect_download(timeout=60000) as dl: pg.click('[data-mapa-img]')
     dl.value.save_as(f'{SAIDA}/app-imagem.png'); ok('Salvar imagem gera PNG', open(f'{SAIDA}/app-imagem.png', 'rb').read(4) == b'\x89PNG')
+    # 2ª aplicação na mesma campanha: o período separa uma passada da outra
+    z = zs[1]
+    pg.evaluate("""(z) => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k));
+      const os1=d.ordens.find(o=>o.id==='os'+z); os1.emissao='2026-11-01'; const l1=d.lancamentos.find(l=>l.id==='l'+z); l1.data='2026-11-10';
+      const os2={...os1, id:'os2'+z, numero:'4500', emissao:'2026-12-10', status:'em_execucao', concluidaManual:false};
+      d.ordens.push(os2);
+      d.lancamentos.push({id:'l2'+z, data:'2026-12-13', campanhaId:'cprev', osId:os2.id, origem:'manual', itens: os1.itens.slice(0,5).map(i=>({talhaoId:i.talhaoId, areaHa:i.areaPlanejadaHa}))});
+      localStorage.setItem(k, JSON.stringify(d));
+      localStorage.setItem('dap-proto-v1:mapa-filtro', JSON.stringify({campanhaId:'cprev', zona:z, sat:true, sit:true, rv:true, nomes:true, de:'', ate:''})); }""", z)
+    pg.goto('about:blank'); pg.goto(URL + '#/mapa'); pg.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000)
+    num = lambda: [int(x.replace('.', '')) for x in re.findall(r'(?m)^(\d[\d.]*)$', pg.inner_text('.mapa-leg'))][:5]
+    sem = num(); n1 = sum(1 for t in T if t['z'] == z)
+    ok(f'campanha toda (1ª + 2ª somadas): nenhum talhão "aplicado" inteiro ({sem})', sem[0] <= 5 and sum(sem) == n1)
+    pg.fill('[data-mf="de"]', '2026-12-01'); pg.locator('[data-mf="de"]').dispatch_event('change'); pg.wait_for_timeout(800)
+    com = num()
+    ok(f'período da 2ª aplicação: 5 aplicados, {n1 - 5} a aplicar ({com})', com[0] == 5 and com[2] == n1 - 5)
+    pg.screenshot(path=f'{SAIDA}/app-periodo.png')
+    ok('aviso do período na tela', 'Mostrando só as aplicações de 01/12/2026' in pg.inner_text('.mapa-filtros'))
+    pg.fill('[data-mf="de"]', '2026-10-01'); pg.locator('[data-mf="de"]').dispatch_event('change'); pg.wait_for_timeout(300)
+    pg.fill('[data-mf="ate"]', '2026-11-30'); pg.locator('[data-mf="ate"]').dispatch_event('change'); pg.wait_for_timeout(800)
+    pri = num(); n_l1 = pg.evaluate("(z)=>JSON.parse(localStorage.getItem('dap-proto-v1:dataset')).lancamentos.find(l=>l.id==='l'+z).itens.length", z)
+    ok(f'período da 1ª aplicação: só os {n_l1} talhões do lançamento de novembro ({pri})', pri[0] + pri[1] + pri[3] == n_l1 and sum(pri) == n1)
+    pg.click('[data-mper="tudo"]'); pg.wait_for_timeout(800)
+    ok('Campanha toda limpa o período', num() == sem and pg.input_value('[data-mf="de"]') == '')
     m = ctx.new_page(); m.set_viewport_size({'width': 390, 'height': 844}); m.route('**/server.arcgisonline.com/**', lambda r: r.abort())
     m.goto(URL + '#/mapa'); m.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000); m.wait_for_timeout(800)
     m.screenshot(path=f'{SAIDA}/app-celular.png'); ok('celular sem rolagem lateral', m.evaluate('document.documentElement.scrollWidth') <= 391)
