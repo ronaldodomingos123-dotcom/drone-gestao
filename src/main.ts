@@ -22,6 +22,7 @@ import { renderAuditoria } from './modules/auditoria';
 import { alternarConclusaoOS, cancelarOS, editarAeronave, editarCampanha, editarColaborador, editarFazenda, editarOS, editarProduto, editarTalhao, editarTurno, editarUnidade, excluir } from './modules/edicao';
 import { abrirImportarTalhoes, renderSequencia } from './modules/sequencia';
 import { abrirImportarMapa } from './modules/mapaTalhoes';
+import { renderMapaAplicacao } from './modules/mapaAplicacao';
 import { estado, nome } from './state';
 import type { EntidadeAuditada } from './domain/types';
 import { renderClima, renderConfiguracoes, renderParadas } from './modules/operacional';
@@ -39,6 +40,7 @@ const MODULOS: Modulo[] = [
   { rota: 'clima', titulo: 'Condições climáticas', icone: 'clima', grupo: 'Operação', situacao: 'pronto', render: renderClima },
   { rota: 'fechamento', titulo: 'Fechamento do dia', icone: 'ok', grupo: 'Operação', situacao: 'pronto', render: renderFechamento },
   { rota: 'estacoes', titulo: 'Estações meteorológicas', icone: 'termometro', grupo: 'Operação', situacao: 'pronto', render: renderEstacoes },
+  { rota: 'mapa', titulo: 'Mapa de aplicação', icone: 'rota', grupo: 'Operação', situacao: 'pronto', render: renderMapaAplicacao },
   { rota: 'programacao', titulo: 'Programação', icone: 'calendario', grupo: 'Operação', situacao: 'pronto', render: renderProgramacao },
   { rota: 'planejamento', titulo: 'Planejamento e metas', icone: 'meta', grupo: 'Operação', situacao: 'pronto', render: renderPlanejamento },
   { rota: 'campanhas', titulo: 'Campanhas e calda', icone: 'meta', grupo: 'Cadastros', situacao: 'pronto', render: renderCampanhas },
