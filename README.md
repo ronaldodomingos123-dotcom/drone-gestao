@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Mapa: dose usada no bloco de produtos (v1.12.3)
+
+- A coluna **Dose** dos produtos no Mapa passa a ser a dose **usada** nas aplicações (quantidade ÷ área); antes mostrava a dose da calda cadastrada na campanha, que pode estar diferente. Teste: `tests/e2e/mapa_aplicacao.py` (18).
+
 ## Mapa: só os produtos usados (v1.12.2)
 
 - No Mapa de aplicação, o bloco de produtos mostra só os **usados no período** (ou na campanha, sem período); os da calda sem uso não aparecem e a nota diz quantos são. Teste: `tests/e2e/mapa_aplicacao.py` (17).
