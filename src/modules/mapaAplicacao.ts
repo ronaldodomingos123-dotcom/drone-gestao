@@ -36,6 +36,9 @@ export function renderMapaAplicacao(raiz: HTMLElement) {
         <aside class="mapa-lado">
           <section class="cartao"><h3>Situação dos talhões</h3><ul class="mapa-leg">${SITUACOES.map((s) => `<li><i style="background:${s.cor}"></i><span>${esc(s.rotulo)}</span><b>${m.resumo[s.id].n}</b><small>${esc(ha(m.resumo[s.id].ha))}</small></li>`).join('')}<li><i class="hach"></i><span>Restrição de voo (no mapa)</span><b>${m.talhoes.filter((t) => t.restricaoVoo).length}</b><small></small></li></ul>
           ${semCont ? `<p class="nota">${semCont} talhão(ões) programado(s) sem contorno no mapa não aparecem.</p>` : ''}</section>
+          <section class="cartao"><h3>Produtos da campanha</h3><p class="mapa-camp">${esc(camp?.nome ?? '')}${fz ? ` · ${esc(fz.codigo)} · ${esc(fz.nome)}` : ''}</p>
+            ${m.produtos.length ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Produto</th><th class="dir">Dose</th><th class="dir">Usado</th></tr></thead><tbody>${m.produtos.map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.codigo || p.classe ? `<small class="mapa-sub">${esc([p.codigo, p.classe].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="dir">${p.dose === null ? '—' : `${esc(fmtNum(p.dose, 3))} ${esc(p.unidadeDose)}`}</td><td class="dir">${esc(fmtNum(p.quantidade, 2))} ${esc(p.unidade)}<small class="mapa-sub">em ${esc(fmtNum(p.areaHa, 2))} ha</small></td></tr>`).join('')}</tbody></table>
+            <p class="nota">Usado = dose (real, senão a planejada) × área aplicada${fz ? ' nesta fazenda' : ' na campanha'}.</p>` : '<p class="nota">Nenhum produto cadastrado na calda desta campanha.</p>'}</section>
           <section class="cartao"><h3>Por fazenda</h3><table class="tabela tabela-simples mapa-tab"><thead><tr><th>Fazenda</th><th class="dir">Aplicado</th><th class="dir">%</th></tr></thead><tbody>${m.fazendas.map((f) => `<tr><td><b>${esc(f.codigo)}</b> ${esc(f.nome)}</td><td class="dir">${esc(fmtNum(f.aplicadoHa, 2))} / ${esc(fmtNum(f.programadoHa, 2))}</td><td class="dir">${f.programadoHa > 0 ? esc(fmtNum((f.aplicadoHa / f.programadoHa) * 100, 0)) + '%' : '—'}</td></tr>`).join('')}</tbody></table></section>
         </aside>
       </div>`}
@@ -82,8 +85,9 @@ function ligar(raiz: HTMLElement, m: MapaAplicacao) {
       const t = m.talhoes[Number(el.getAttribute('data-t'))]; const fz = estado.ds.fazendas.find((f) => f.id === t.fazendaId);
       tip.innerHTML = `<b>${esc(fz?.codigo ?? '')} · ${esc(fz?.nome ?? '')} — talhão ${esc(t.codigo)}</b>
         <span><i style="background:${cor(t.situacao)}"></i>${esc(SITUACOES.find((s) => s.id === t.situacao)!.rotulo)}${t.pct !== null ? ` · ${esc(fmtNum(t.pct * 100, 0))}%` : ''}</span>
+        ${t.campanha ? `<span>Campanha ${esc(t.campanha)}</span>` : ''}
         <span>Aplicado ${esc(ha(t.aplicadoHa))}${t.programadoHa ? ` de ${esc(ha(t.programadoHa))}` : ''} · área ${esc(ha(t.areaHa))}</span>
-        ${t.os.length ? `<span>OS ${esc(t.os.join(', '))}</span>` : ''}${t.ultimaData ? `<span>Última aplicação ${esc(fmtData(t.ultimaData))}${t.drones.length ? ` · ${esc(t.drones.join(', '))}` : ''}</span>` : ''}${t.restricaoVoo ? '<span class="restr">Restrição de voo no mapa</span>' : ''}`;
+        ${t.os.length ? `<span>OS ${esc(t.os.join(', '))}</span>` : ''}${t.ultimaData ? `<span>Última aplicação ${esc(fmtData(t.ultimaData))}${t.drones.length ? ` · ${esc(t.drones.join(', '))}` : ''}</span>` : ''}${t.produtos.length ? `<span class="prods">${t.aplicadoHa > 0 ? 'Produtos' : 'Produtos previstos'}: ${t.produtos.map((p) => `${esc(p.nome)} ${esc(fmtNum(p.dose, 3))} ${esc(p.unidade)}`).join(' · ')}</span>` : ''}${t.restricaoVoo ? '<span class="restr">Restrição de voo no mapa</span>' : ''}`;
       const r = svg.getBoundingClientRect(); tip.hidden = false;
       const x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
       tip.style.left = `${Math.min(x, r.width - tip.offsetWidth - 6)}px`; tip.style.top = `${Math.min(y, r.height - tip.offsetHeight - 6)}px`;
