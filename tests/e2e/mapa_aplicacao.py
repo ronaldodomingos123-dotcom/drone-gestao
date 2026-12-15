@@ -93,6 +93,11 @@ with sync_playwright() as p:
     ok('período sem aplicação: nenhum produto listado', 'Nenhum produto usado no período' in lado and '0,00 L' not in lado)
     pg.click('[data-mper="tudo"]'); pg.wait_for_timeout(800)
     ok('Campanha toda limpa o período', num() == sem and pg.input_value('[data-mf="de"]') == '')
+    # dose do bloco lateral = a usada nas aplicações, mesmo se a calda da campanha estiver diferente
+    pg.evaluate("""() => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k)); const c=d.campanhas.find(c=>c.id==='cprev'); c.calda.produtos[0].dosePlanejada=0.2; localStorage.setItem(k, JSON.stringify(d)); }""")
+    pg.goto('about:blank'); pg.goto(URL + '#/mapa'); pg.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000)
+    linha = [t for t in pg.locator('.mapa-lado table.mapa-tab').first.locator('tbody tr').all_inner_texts() if 'Maturador A' in t or 'Fungicida A' in t]
+    ok(f'dose mostrada = a usada (0,500), não a da calda da campanha (0,200) ({linha[:1]})', bool(linha) and '0,500' in linha[0] and '0,200' not in linha[0])
     m = ctx.new_page(); m.set_viewport_size({'width': 390, 'height': 844}); m.route('**/server.arcgisonline.com/**', lambda r: r.abort())
     m.goto(URL + '#/mapa'); m.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000); m.wait_for_timeout(800)
     m.screenshot(path=f'{SAIDA}/app-celular.png'); ok('celular sem rolagem lateral', m.evaluate('document.documentElement.scrollWidth') <= 391)

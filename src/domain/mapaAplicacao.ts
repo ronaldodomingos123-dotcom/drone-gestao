@@ -96,7 +96,12 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
   if (periodo) for (const o of daCamp) if (!osIds.has(o.id)) for (const it of o.itens) if (!info.has(it.talhaoId)) { const x = pega(it.talhaoId, o.fazendaId); x.ultimaGeral = ultimaGeral.get(it.talhaoId) ?? null; }
   const camp = ds.campanhas.find((c) => c.id === campanhaId);
   const refs = [camp?.calda, ...ordens.map((o) => o.calda)].flatMap((c) => c?.produtos ?? []);
-  for (const u of usados.values()) { const r = refs.find((p) => nomeProd(p.produtoId)?.nome === u.nome && p.unidade === u.unidadeDose); u.dose = r ? r.dosePlanejada : null; }
+  // dose mostrada = a usada de fato (quantidade ÷ área, na unidade da dose); sem uso, a planejada da calda
+  for (const u of usados.values()) {
+    const f = u.areaHa > 0 ? quantidadeTotal(1, u.unidadeDose as never, u.areaHa)?.valor ?? 0 : 0;
+    if (f > 0 && u.quantidade > 0) u.dose = round(u.quantidade / f, 4);
+    else { const r = refs.find((p) => nomeProd(p.produtoId)?.nome === u.nome && p.unidade === u.unidadeDose); u.dose = r ? r.dosePlanejada : null; }
+  }
   for (const p of [camp?.calda, ...ordens.filter((o) => !fazendaId || o.fazendaId === fazendaId).map((o) => o.calda)].flatMap((c) => c?.produtos ?? [])) {
     const k = `${p.produtoId}|${p.unidade}`; if (usados.has(k)) continue;
     const pr = nomeProd(p.produtoId);
