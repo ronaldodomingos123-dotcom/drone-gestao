@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Mapa: só os produtos usados (v1.12.2)
+
+- No Mapa de aplicação, o bloco de produtos mostra só os **usados no período** (ou na campanha, sem período); os da calda sem uso não aparecem e a nota diz quantos são. Teste: `tests/e2e/mapa_aplicacao.py` (17).
+
 ## Mapa: filtro de período (v1.12.1)
 
 - No **Mapa de aplicação**, campos **De / Até** e atalhos (Campanha toda, Últimos 30 dias, Últimos 7 dias). Com período, só contam as aplicações dentro dele e as OS que saíram nele ou foram aplicadas nele: separa a 1ª da 2ª aplicação da mesma campanha (a 2ª precisa estar numa OS própria). No talhão, quando a última aplicação ficou fora do período, aparece a data dela. Teste: `tests/e2e/mapa_aplicacao.py` (15).
