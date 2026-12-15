@@ -126,7 +126,7 @@ async function pdf(r: Relatorio): Promise<Uint8Array> {
     if (s.nota) for (const q of quebrar(s.nota, F, 7.5, util)) { precisa(10); txt(q, M, y - 9, F, 7.5, COR.cinza); y -= 10; }
     y -= 14;
   };
-  r.secoes.forEach(tabela);
+  r.secoes.filter((x) => !x.foraDoPdf).forEach(tabela);
   if (r.notas.length) { precisa(20); txt('Notas', M, y - 10, B, 9, COR.navy); y -= 15; for (const n of r.notas) for (const q of quebrar(`• ${n}`, F, 7.5, util)) { precisa(10); txt(q, M, y - 9, F, 7.5, COR.cinza); y -= 10; } }
   // rodapé com paginação
   const pags = doc.getPages();

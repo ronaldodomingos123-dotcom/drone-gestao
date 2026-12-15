@@ -10,14 +10,14 @@ import {
   percentualExecutado, produtividadeEfetiva, produtividadeOperacional, quantidadeTotal, round, safeDiv, somaParadasMin, minutosParadasRelogio,
 } from './calc';
 import { metaPorDia, metaPorSemana } from './metas';
-import { MOTIVOS_CLIMATICOS, type Dataset, type MotivoParada, type Operacao, type Parada } from './types';
+import { MOTIVOS_CLIMATICOS, type Calda, type Dataset, type MotivoParada, type Operacao, type Parada } from './types';
 import { avaliarLeitura } from './validation';
 import { contextoClima } from './estacao';
 
 export type TipoCol = 'texto' | 'int' | 'num' | 'ha' | 'pct' | 'hah' | 'data' | 'min' | 'dose';
 export type Valor = string | number | null;
 export interface Coluna { titulo: string; tipo: TipoCol; casas?: number; /** como totalizar */ total?: 'soma' | 'media' }
-export interface Secao { titulo: string; colunas: Coluna[]; linhas: Valor[][]; totais?: Valor[]; nota?: string; /** tabela chave → valor (relatório técnico) */ ficha?: boolean }
+export interface Secao { titulo: string; colunas: Coluna[]; linhas: Valor[][]; totais?: Valor[]; nota?: string; /** tabela chave → valor (relatório técnico) */ ficha?: boolean; /** Excel: a seção vai para uma aba própria (tabela a partir da linha 1, com filtro e cabeçalho congelado) */ aba?: string; /** larga demais para o PDF: sai só no Excel, no CSV e na tela */ foraDoPdf?: boolean }
 export interface Relatorio {
   id: string;
   titulo: string;
@@ -41,6 +41,7 @@ export const RELATORIOS = [
   { id: 'paradas', titulo: 'Relatório de paradas', desc: 'Cada interrupção e o total por motivo', usaPeriodo: true },
   { id: 'programacao', titulo: 'Programação e ritmo', desc: 'Meta da safra mês a mês: capacidade, meta necessária, programado (OS que saíram) e aplicado; ritmo atual e dias necessários', usaPeriodo: false },
   { id: 'registros', titulo: 'Registros de aplicação (base completa)', desc: 'Cada voo com dia, turno, horários, tempos e área; cada parada; dias sem aplicação. Para análises no Excel', usaPeriodo: true },
+  { id: 'produtos', titulo: 'Produtos aplicados — base para filtro', desc: 'Uma linha por produto × talhão × operação, com OS, fazenda, dose e quantidade. Excel com filtros prontos e resumos por OS e por fazenda', usaPeriodo: true },
   { id: 'evolucao', titulo: 'Evolução da campanha', desc: 'Área por dia, acumulado, meta e percentual executado', usaPeriodo: true },
   { id: 'tecnico', titulo: 'Relatório técnico da aplicação', desc: 'Documento completo de uma operação (para fiscalização)', usaPeriodo: false },
 ] as const;
@@ -454,6 +455,78 @@ function relRegistros(c: Ctx): Relatorio {
   return r;
 }
 
+// ---------------- Produtos aplicados (base para filtro) ----------------
+/**
+ * Uma linha por produto × talhão × operação (e por lançamento sem horário, com a calda da OS).
+ * Quantidade = dose (real, senão planejada) × área do talhão naquele registro.
+ * "Área única" só na 1ª linha de cada talhão do registro, para somar sem contar a área uma vez por produto.
+ */
+function relProdutos(c: Ctx, produtoId: string): Relatorio {
+  const { ds, f, idx } = c; const n = nomes(ds);
+  const r = base(c, 'produtos', 'Produtos aplicados — base para filtro');
+  if (produtoId) r.filtros = [...r.filtros, `Produto: ${n.produto(produtoId)}`];
+  const ops = filtrarOperacoes(ds, f, idx).sort((a, b) => (a.data + a.horaInicio).localeCompare(b.data + b.horaInicio));
+  const lancs = filtrarLancamentos(ds, f, idx).sort((a, b) => a.data.localeCompare(b.data));
+  const faz = (osId: string) => ds.fazendas.find((x) => x.id === ds.ordens.find((o) => o.id === osId)?.fazendaId);
+  const unid = (osId: string) => { const fz = faz(osId); return fz?.unidadeId ? n.unidade(fz.unidadeId) : ''; };
+  type Reg = { data: string; turno: string; inicio: string; fim: string; osId: string; campanhaId: string; aeronave: string; operador: string; itens: { talhaoId: string; areaHa: number }[]; calda: Calda | undefined; origem: string };
+  const regs: Reg[] = [
+    ...ops.map((o) => ({ data: o.data, turno: n.turno(o.turnoId), inicio: o.horaInicio, fim: o.horaFim ?? '', osId: o.osId, campanhaId: o.campanhaId, aeronave: n.aeronave(o.aeronaveId), operador: n.pessoa(o.pilotoId), itens: o.itens, calda: o.calda, origem: 'Operação' })),
+    ...lancs.map((l) => ({ data: l.data, turno: '', inicio: '', fim: '', osId: l.osId, campanhaId: l.campanhaId, aeronave: '', operador: '', itens: l.itens, calda: ds.ordens.find((o) => o.id === l.osId)?.calda ?? ds.campanhas.find((x) => x.id === l.campanhaId)?.calda, origem: 'Lançamento sem horário (calda da OS)' })),
+  ].sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
+  const linhas: Valor[][] = [];
+  type Ac = { area: number; qtd: number; un: string; regs: Set<string> };
+  const porOS = new Map<string, Ac & { os: string; faz: string; camp: string; prod: string; cod: string }>();
+  const porFaz = new Map<string, Ac & { faz: string; prod: string; cod: string }>();
+  let semProduto = 0;
+  regs.forEach((g, gi) => {
+    const fz = faz(g.osId); const fazNome = fz ? fz.nome : '—'; const fn = fz?.codigo ?? '';
+    const prods = (g.calda?.produtos ?? []).filter((p) => !produtoId || p.produtoId === produtoId);
+    for (const it of g.itens) {
+      if (!(it.areaHa > 0)) continue;
+      if (!prods.length) { if (!produtoId) semProduto += it.areaHa; continue; }
+      const tl = ds.talhoes.find((x) => x.id === it.talhaoId);
+      prods.forEach((p, k) => {
+        const pr = ds.produtos.find((x) => x.id === p.produtoId);
+        const dose = p.doseReal ?? p.dosePlanejada;
+        const q = quantidadeTotal(dose, p.unidade, it.areaHa);
+        linhas.push([g.data, diaSemana(g.data), g.turno, g.inicio, g.fim, n.os(g.osId), n.campanha(g.campanhaId), unid(g.osId), fn, fazNome, tl?.geral ? 'GERAL' : tl?.codigo ?? '—', tl?.zona ?? '', g.aeronave, g.operador,
+          round(it.areaHa, 4), k === 0 ? round(it.areaHa, 4) : null, pr?.nome ?? '—', pr?.codigo ?? '', pr?.classe ?? '', dose, p.doseReal !== null && p.doseReal !== undefined ? 'Real' : 'Planejada', p.unidade, q ? round(q.valor, 4) : null, q?.unidade ?? '', p.lote ?? '',
+          g.calda?.volumeLHa ?? null, k === 0 && g.calda ? round(g.calda.volumeLHa * it.areaHa, 1) : null, g.origem]);
+        const chave = `${g.osId}|${p.produtoId}|${q?.unidade ?? ''}`;
+        const a = porOS.get(chave) ?? porOS.set(chave, { os: n.os(g.osId), faz: `${fn ? `${fn} · ` : ''}${fazNome}`, camp: n.campanha(g.campanhaId), prod: pr?.nome ?? '—', cod: pr?.codigo ?? '', area: 0, qtd: 0, un: q?.unidade ?? '', regs: new Set() }).get(chave)!;
+        a.area += it.areaHa; a.qtd += q?.valor ?? 0; a.regs.add(String(gi));
+        const cf = `${fz?.id ?? '—'}|${p.produtoId}|${q?.unidade ?? ''}`;
+        const b = porFaz.get(cf) ?? porFaz.set(cf, { faz: `${fn ? `${fn} · ` : ''}${fazNome}`, prod: pr?.nome ?? '—', cod: pr?.codigo ?? '', area: 0, qtd: 0, un: q?.unidade ?? '', regs: new Set() }).get(cf)!;
+        b.area += it.areaHa; b.qtd += q?.valor ?? 0; b.regs.add(String(gi));
+      });
+    }
+  });
+  const secB: Secao = { titulo: 'Produtos aplicados (uma linha por produto × talhão × registro)', aba: 'Produtos aplicados', foraDoPdf: true, colunas: [
+    { titulo: 'Data', tipo: 'data' }, { titulo: 'Dia da semana', tipo: 'texto' }, { titulo: 'Turno', tipo: 'texto' }, { titulo: 'Início', tipo: 'texto' }, { titulo: 'Fim', tipo: 'texto' },
+    { titulo: 'OS', tipo: 'texto' }, { titulo: 'Campanha', tipo: 'texto' }, { titulo: 'Unidade', tipo: 'texto' }, { titulo: 'FN', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'Talhão', tipo: 'texto' }, { titulo: 'Zona', tipo: 'texto' },
+    { titulo: 'Drone', tipo: 'texto' }, { titulo: 'Operador', tipo: 'texto' }, { titulo: 'Área (ha)', tipo: 'ha' }, { titulo: 'Área única (ha)', tipo: 'ha', total: 'soma' },
+    { titulo: 'Produto', tipo: 'texto' }, { titulo: 'Código', tipo: 'texto' }, { titulo: 'Classe', tipo: 'texto' }, { titulo: 'Dose', tipo: 'dose' }, { titulo: 'Dose usada', tipo: 'texto' }, { titulo: 'Un. dose', tipo: 'texto' },
+    { titulo: 'Quantidade', tipo: 'num', casas: 3 }, { titulo: 'Un.', tipo: 'texto' }, { titulo: 'Lote', tipo: 'texto' }, { titulo: 'Calda (L/ha)', tipo: 'num', casas: 1 }, { titulo: 'Volume de calda (L)', tipo: 'num', casas: 1, total: 'soma' }, { titulo: 'Origem', tipo: 'texto' },
+  ], linhas };
+  totalizar(secB);
+  const ord = <T extends { qtd: number }>(m: Map<string, T>, k: (x: T) => string) => [...m.values()].sort((a, b) => k(a).localeCompare(k(b), 'pt-BR', { numeric: true }));
+  const secOS: Secao = { titulo: 'Resumo por OS × produto', aba: 'Por OS x produto', colunas: [{ titulo: 'OS', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'Campanha', tipo: 'texto' }, { titulo: 'Produto', tipo: 'texto' }, { titulo: 'Código', tipo: 'texto' }, { titulo: 'Área aplicada (ha)', tipo: 'ha' }, { titulo: 'Quantidade', tipo: 'num', casas: 3 }, { titulo: 'Un.', tipo: 'texto' }, { titulo: 'Dose média', tipo: 'dose' }, { titulo: 'Registros', tipo: 'int' }],
+    linhas: ord(porOS, (x) => `${x.os}|${x.prod}`).map((x) => [x.os, x.faz, x.camp, x.prod, x.cod, round(x.area, 4), round(x.qtd, 4), x.un, x.area > 0 ? round(x.qtd / x.area, 4) : null, x.regs.size]) };
+  const secF: Secao = { titulo: 'Resumo por fazenda × produto', aba: 'Por fazenda x produto', colunas: [{ titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'Produto', tipo: 'texto' }, { titulo: 'Código', tipo: 'texto' }, { titulo: 'Área aplicada (ha)', tipo: 'ha' }, { titulo: 'Quantidade', tipo: 'num', casas: 3 }, { titulo: 'Un.', tipo: 'texto' }, { titulo: 'Dose média', tipo: 'dose' }, { titulo: 'Registros', tipo: 'int' }],
+    linhas: ord(porFaz, (x) => `${x.faz}|${x.prod}`).map((x) => [x.faz, x.prod, x.cod, round(x.area, 4), round(x.qtd, 4), x.un, x.area > 0 ? round(x.qtd / x.area, 4) : null, x.regs.size]) };
+  r.secoes.push(secB, secOS, secF);
+  const areaUnica = linhas.reduce((t, l) => t + (typeof l[15] === 'number' ? l[15] : 0), 0);
+  r.indicadores = [{ rotulo: 'Linhas (produto × talhão)', valor: linhas.length, tipo: 'int' }, { rotulo: 'Área aplicada', valor: areaUnica, tipo: 'ha' }, { rotulo: 'OS', valor: new Set(linhas.map((l) => l[5])).size, tipo: 'int' }, { rotulo: 'Produtos', valor: new Set(linhas.map((l) => l[16])).size, tipo: 'int' }];
+  r.notas = [
+    'Quantidade = dose × área do talhão no registro (dose real quando informada; senão, a planejada da calda). L/ha e kg/ha direto; mL/ha e g/ha convertidos para L e kg.',
+    '"Área única" aparece só na 1ª linha de cada talhão do registro: some essa coluna para a área sem repetir por produto. Filtrando um produto só, "Área" e "Área única" dão o mesmo total.',
+    'Lançamentos sem horário usam a calda da OS (ou da campanha). No Excel, cada tabela está numa aba com filtro pronto no cabeçalho. A base linha a linha sai no Excel e no CSV; o PDF traz os resumos por OS e por fazenda.',
+    ...(semProduto > 0.005 ? [`${formatarValor(semProduto, 'ha')} ha aplicados sem produto na calda não entram nas linhas.`] : []),
+  ];
+  return r;
+}
+
 // ---------------- 8. Evolução ----------------
 function relEvolucao(c: Ctx): Relatorio {
   const { ds, f, idx } = c;
@@ -531,7 +604,7 @@ export function opcoesTecnico(ds: Dataset, f: Filtros): Operacao[] {
   return filtrarOperacoes(ds, f, criarIndices(ds)).sort((a, b) => (b.data + b.horaInicio).localeCompare(a.data + a.horaInicio));
 }
 
-export function gerarRelatorio(ds: Dataset, id: IdRelatorio, f: Filtros, responsavel: string, agora: string, extra: { operacaoId?: string } = {}, idx = criarIndices(ds)): Relatorio {
+export function gerarRelatorio(ds: Dataset, id: IdRelatorio, f: Filtros, responsavel: string, agora: string, extra: { operacaoId?: string; produtoId?: string } = {}, idx = criarIndices(ds)): Relatorio {
   const c: Ctx = { ds, f, idx, responsavel, agora };
   switch (id) {
     case 'os': return relOS(c);
@@ -544,6 +617,7 @@ export function gerarRelatorio(ds: Dataset, id: IdRelatorio, f: Filtros, respons
     case 'paradas': return relParadas(c);
     case 'programacao': return relProgramacao(c);
     case 'registros': return relRegistros(c);
+    case 'produtos': return relProdutos(c, extra.produtoId ?? '');
     case 'evolucao': return relEvolucao(c);
     case 'tecnico': return relTecnico(c, extra.operacaoId ?? '');
   }

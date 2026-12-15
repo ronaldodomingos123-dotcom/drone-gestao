@@ -71,8 +71,33 @@ function celXLSX(ref: string, v: Valor, tipo: TipoCol, estiloForcado?: number): 
   return `<c r="${ref}" t="inlineStr" s="${estiloForcado === 10 ? 9 : st === 6 ? 0 : st}"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`;
 }
 
-/** Arquivos do pacote .xlsx (caminho → conteúdo XML). Uma aba "Relatório" com todas as seções. */
+const nomeAba = (t: string) => t.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
+
+/** XML de uma planilha. `tabela`: aba de dados (cabeçalho congelado na 1ª linha e filtro automático). */
+function planilha(rows: string[], larg: number[], tabela?: { ultimaCol: number; ultimaLin: number }): string {
+  const cols = larg.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w ?? 10}" customWidth="1"/>`).join('');
+  const vista = tabela
+    ? '<sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView>'
+    : '<sheetView workbookViewId="0" showGridLines="0"/>';
+  const filtro = tabela ? `<autoFilter ref="A1:${colLetra(tabela.ultimaCol)}${Math.max(1, tabela.ultimaLin)}"/>` : '';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews>${vista}</sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData>${filtro}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+}
+
+/**
+ * Arquivos do pacote .xlsx (caminho → conteúdo XML). Uma aba "Relatório" com todas as seções; seções com `aba`
+ * ganham uma aba própria (tabela a partir da linha 1, filtro e cabeçalho congelado) e vêm antes, para abrir direto nos dados.
+ */
 export function arquivosXLSX(r: Relatorio): Record<string, string> {
+  const abas: { nome: string; xml: string }[] = [];
+  // abas de dados
+  for (const s of r.secoes.filter((x) => x.aba)) {
+    const rows: string[] = []; const larg: number[] = [];
+    const medir = (i: number, t: string) => { larg[i] = Math.min(60, Math.max(larg[i] ?? 8, t.length + 2)); };
+    rows.push(`<row r="1">${s.colunas.map((c, i) => { medir(i, c.titulo); return `<c r="${colLetra(i)}1" t="inlineStr" s="2"><is><t xml:space="preserve">${xesc(c.titulo)}</t></is></c>`; }).join('')}</row>`);
+    s.linhas.forEach((l, k) => { const n = k + 2; rows.push(`<row r="${n}">${l.map((v, i) => { medir(i, formatarValor(v, s.colunas[i].tipo, s.colunas[i].casas)); return celXLSX(`${colLetra(i)}${n}`, v, s.colunas[i].tipo); }).join('')}</row>`); });
+    abas.push({ nome: nomeAba(s.aba!), xml: planilha(rows, larg, { ultimaCol: s.colunas.length - 1, ultimaLin: s.linhas.length + 1 }) });
+  }
   const rows: string[] = [];
   let lin = 0;
   const larg: number[] = [];
@@ -84,7 +109,8 @@ export function arquivosXLSX(r: Relatorio): Record<string, string> {
     linha('');
     for (const ind of r.indicadores) { const n = lin + 1; linha(`<c r="A${n}" t="inlineStr" s="2"><is><t>${xesc(ind.rotulo)}</t></is></c>${celXLSX(`B${n}`, ind.valor, ind.tipo)}`); medir(0, ind.rotulo); }
   }
-  for (const s of r.secoes) {
+  if (abas.length) { linha(''); linha(texto(`Abas com filtro: ${abas.map((a) => a.nome).join(' · ')}`, 12)); }
+  for (const s of r.secoes.filter((x) => !x.aba)) {
     linha(''); linha(texto(s.titulo, 12));
     const nCab = lin + 1;
     linha(s.colunas.map((c, i) => { medir(i, c.titulo); return `<c r="${colLetra(i)}${nCab}" t="inlineStr" s="2"><is><t xml:space="preserve">${xesc(c.titulo)}</t></is></c>`; }).join(''));
@@ -93,9 +119,8 @@ export function arquivosXLSX(r: Relatorio): Record<string, string> {
     if (s.nota) linha(texto(s.nota, 11));
   }
   if (r.notas.length) { linha(''); for (const n of r.notas) linha(texto(n, 11)); }
-  const cols = larg.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w ?? 10}" customWidth="1"/>`).join('');
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows.join('')}</sheetData><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  if (abas.length) abas.push({ nome: 'Sobre', xml: planilha(rows, larg.length ? larg : [90]) });
+  else abas.push({ nome: nomeAba(r.titulo), xml: planilha(rows, larg) });
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="5"><numFmt numFmtId="164" formatCode="#,##0.00"/><numFmt numFmtId="165" formatCode="0.0%"/><numFmt numFmtId="166" formatCode="dd/mm/yyyy"/><numFmt numFmtId="167" formatCode="[h]:mm"/><numFmt numFmtId="168" formatCode="#,##0.000"/></numFmts>
@@ -121,19 +146,18 @@ export function arquivosXLSX(r: Relatorio): Record<string, string> {
 <xf numFmtId="165" fontId="4" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
 <xf numFmtId="167" fontId="4" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>
 </cellXfs></styleSheet>`;
-  const titulo = xesc(r.titulo.slice(0, 31).replace(/[\\/?*[\]:]/g, ' '));
   return {
     '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`,
     '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     'docProps/core.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xesc(r.titulo)}</dc:title><dc:creator>${xesc(r.responsavel)}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${xesc(r.geradoEm.slice(0, 19))}Z</dcterms:created></cp:coreProperties>`,
     'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${titulo}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a, i) => `<sheet name="${xesc(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${abas.length > 1 && r.secoes.some((x) => x.aba) ? `<definedNames>${abas.slice(0, -1).map((a, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xesc(a.nome)}'!$A$1:$${colLetra(r.secoes.filter((x) => x.aba)[i].colunas.length - 1)}$${r.secoes.filter((x) => x.aba)[i].linhas.length + 1}</definedName>`).join('')}</definedNames>` : ''}</workbook>`,
     'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
     'xl/styles.xml': styles,
-    'xl/worksheets/sheet1.xml': sheet,
+    ...Object.fromEntries(abas.map((a, i) => [`xl/worksheets/sheet${i + 1}.xml`, a.xml])),
   };
 }

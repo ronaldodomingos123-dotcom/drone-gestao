@@ -31,6 +31,8 @@ export function renderCentralRelatorios(raiz: HTMLElement) {
     ${aviso('info', 'Cada relatório traz período, filtros usados, data de geração e responsável. Exportações são geradas no próprio aparelho (nada é enviado).')}`;
 }
 
+let produtoRel = '';
+
 export function renderVerRelatorio(raiz: HTMLElement) {
   const id = (new URLSearchParams(location.hash.split('?')[1] ?? '').get('id') ?? 'os') as IdRelatorio;
   const def = RELATORIOS.find((r) => r.id === id) ?? RELATORIOS[0];
@@ -38,6 +40,7 @@ export function renderVerRelatorio(raiz: HTMLElement) {
     <div id="rel-filtros"></div>
     <section class="cartao rel-barra">
       ${def.id === 'tecnico' ? '<label class="f-campo rel-op"><span>Operação</span><select data-k="op"></select></label>' : ''}
+      ${def.id === 'produtos' ? `<label class="f-campo"><span>Produto</span><select data-k="prod"><option value="">Todos</option>${[...estado.ds.produtos].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => `<option value="${esc(p.id)}" ${p.id === produtoRel ? 'selected' : ''}>${esc(p.nome)}${p.codigo ? ` · ${esc(p.codigo)}` : ''}</option>`).join('')}</select></label>` : ''}
       <label class="f-campo"><span>Responsável</span><input data-k="resp" value="${esc(responsavelAtual())}" maxlength="80"></label>
       <div class="rel-export">
         <button class="btn btn-sec btn-peq" data-exp="csv">${icone('relatorio', 15)} CSV</button>
@@ -55,13 +58,14 @@ export function renderVerRelatorio(raiz: HTMLElement) {
       if (!ops.some((o) => o.id === operacaoTecnico)) operacaoTecnico = ops[0]?.id ?? '';
       selOp.innerHTML = ops.length ? ops.slice(0, 300).map((o) => `<option value="${esc(o.id)}" ${o.id === operacaoTecnico ? 'selected' : ''}>${esc(fmtData(o.data))} ${esc(o.horaInicio)} · OS ${esc(nome.os(o.osId))} · ${esc(nome.fazenda(estado.ds.ordens.find((x) => x.id === o.osId)?.fazendaId ?? ''))} · ${esc(nome.aeronave(o.aeronaveId))}</option>`).join('') : '<option value="">Nenhuma operação no período</option>';
     }
-    atual = gerarRelatorio(estado.ds, def.id, estado.filtros, responsavelAtual(), new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString(), { operacaoId: operacaoTecnico }, estado.idx);
+    atual = gerarRelatorio(estado.ds, def.id, estado.filtros, responsavelAtual(), new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString(), { operacaoId: operacaoTecnico, produtoId: produtoRel }, estado.idx);
     corpo.innerHTML = htmlRelatorio(atual);
   };
   if (def.id !== 'programacao') barraFiltros(raiz.querySelector('#rel-filtros') as HTMLElement, desenhar, def.usaPeriodo ? undefined : ['de', 'ate', 'campanhaId', 'unidadeId', 'fazendaId', 'osId', 'aeronaveId', 'pilotoId']);
   raiz.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
     if (el.dataset.k === 'op') { operacaoTecnico = el.value; desenhar(); }
+    if (el.dataset.k === 'prod') { produtoRel = el.value; desenhar(); }
     if (el.dataset.k === 'resp') { try { localStorage.setItem(CHAVE_RESP, el.value.trim() || 'Gestor (demo)'); } catch { /* opcional */ } desenhar(); }
   });
   raiz.addEventListener('click', (e) => {

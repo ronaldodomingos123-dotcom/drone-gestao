@@ -157,6 +157,12 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Relatório "Produtos aplicados — base para filtro" (v1.11.0)
+
+- Novo relatório em **Relatórios**: uma linha por produto × talhão × operação (e lançamentos sem horário, com a calda da OS), com data, turno, início/fim, OS, campanha, unidade, FN, fazenda, talhão, zona, drone, operador, área, **área única**, produto, código, classe, dose (real ou planejada), quantidade (dose × área), lote, calda (L/ha) e volume de calda. Usa os filtros de período, campanha, unidade, fazenda, OS, aeronave e operador, mais um filtro de **Produto**.
+- **Excel**: abre direto na aba "Produtos aplicados" com **filtro pronto e cabeçalho congelado**; abas "Por OS x produto" e "Por fazenda x produto" (área, quantidade, dose média) e "Sobre" (período, filtros, notas). O PDF traz os indicadores e os dois resumos; a base linha a linha sai no Excel e no CSV.
+- Excel com várias abas: qualquer seção pode ir para uma aba própria (`aba`), com filtro e cabeçalho congelado. Teste: `tests/e2e/rel_produtos.py` (quantidades conferidas por conta própria).
+
 ## Sequência: período mostra também as em aberto (v1.10.4)
 
 - Com **Concluídas de / até** preenchido, a tabela (e o CSV, Excel e PDF da Sequência) mostra as OS concluídas no período **e todas as que estão em aberto** (em andamento e a seguir), na ordem da sequência. Teste: `tests/e2e/seq_periodo.py`.
