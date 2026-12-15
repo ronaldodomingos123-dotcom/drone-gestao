@@ -1,108 +1,235 @@
-/** Mapa de aplicação: contornos dos talhões (KML) pintados pela situação na campanha. */
-import { mapaAplicacao, SITUACOES, type MapaAplicacao, type TalhaoMapa } from '../domain/mapaAplicacao';
+/**
+ * Mapa de aplicação: contornos de todas as fazendas (camada base, KML) sobre o satélite, pintados pela situação
+ * de cada talhão na campanha. A camada base fica à parte da base de dados (ver data/mapaBase.ts).
+ */
+import L from 'leaflet';
+import '../vendor/leaflet.css';
+import { chaveMapa, situacaoCampanha, SITUACOES, type InfoTalhao, type SituacaoTalhao } from '../domain/mapaAplicacao';
+import { lerMapaTalhoes, paraMapaBase, type MapaBase, type TalhaoBase } from '../domain/mapaTalhoes';
+import { carregarMapaBase, salvarMapaBase } from '../data/mapaBase';
+import { ehGestor } from '../data/nuvem';
+import { PREFIXO } from '../data/repository';
 import { estado } from '../state';
 import { aviso, cabecalhoPagina } from '../ui/components';
-import { esc, fmtData, fmtNum, hojeISO } from '../ui/dom';
+import { abrirModal, esc, fmtData, fmtNum, hojeISO, toast } from '../ui/dom';
 import { icone } from '../ui/icons';
-import { exportarPNG } from '../ui/exportar';
-import { PREFIXO } from '../data/repository';
+import { toCanvas } from 'html-to-image';
 
 const K = `${PREFIXO}mapa-filtro`;
-const lerPref = (): { campanhaId: string; fazendaId: string } => { try { return { campanhaId: '', fazendaId: '', ...JSON.parse(localStorage.getItem(K) ?? '{}') }; } catch { return { campanhaId: '', fazendaId: '' }; } };
-const cor = (s: string) => SITUACOES.find((x) => x.id === s)?.cor ?? '#ccc';
-const ha = (v: number) => `${fmtNum(v, 2)} ha`;
+interface Pref { campanhaId: string; zona: string; sat: boolean; sit: boolean; rv: boolean; nomes: boolean }
+const PADRAO: Pref = { campanhaId: '', zona: '', sat: true, sit: true, rv: true, nomes: true };
+const lerPref = (): Pref => { try { return { ...PADRAO, ...JSON.parse(localStorage.getItem(K) ?? '{}') }; } catch { return { ...PADRAO }; } };
+const salvarPref = (p: Pref) => { try { localStorage.setItem(K, JSON.stringify(p)); } catch { /* opcional */ } };
+const corSit = (s: SituacaoTalhao) => SITUACOES.find((x) => x.id === s)!.cor;
+const n2 = (v: number) => fmtNum(v, 2);
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const FONTE_ESRI = 'Imagens © Esri — Esri, Maxar, Earthstar Geographics e comunidade GIS';
+
+let mapa: L.Map | null = null;
+let base: MapaBase | null = null;
+let avisoBase = '';
 
 export function renderMapaAplicacao(raiz: HTMLElement) {
+  raiz.innerHTML = `${cabecalhoPagina('Mapa de aplicação', 'Talhões de todas as fazendas sobre o satélite, pintados pela situação na campanha', '')}<p class="muted">Carregando o mapa…</p>`;
+  void carregarMapaBase().then((r) => { base = r.mapa; avisoBase = r.aviso ?? ''; desenharTela(raiz); });
+}
+
+/** Talhões a desenhar: a camada base; sem ela, os contornos já ligados aos talhões do app. */
+function talhoesBase(): TalhaoBase[] {
+  if (base?.talhoes.length) return base.talhoes;
+  const ds = estado.ds;
+  const fz = new Map(ds.fazendas.map((f) => [f.id, f]));
+  return ds.talhoes.filter((t) => t.poligono && t.poligono.length >= 3 && !t.geral).map((t) => ({
+    z: fz.get(t.fazendaId)?.codigo ?? '', t: t.codigo, n: fz.get(t.fazendaId)?.nome ?? '', a: t.areaPlantadaHa ?? t.areaHa, rv: !!t.restricaoVoo, e: '', c: '', v: '',
+    p: t.poligono!.map(([lon, lat]) => [lat, lon] as [number, number]),
+  }));
+}
+
+function desenharTela(raiz: HTMLElement) {
   const ds = estado.ds;
   const pref = lerPref();
   const camps = [...ds.campanhas].sort((a, b) => (b.inicio ?? '').localeCompare(a.inicio ?? ''));
   if (!camps.some((c) => c.id === pref.campanhaId)) pref.campanhaId = camps[0]?.id ?? '';
-  const m = mapaAplicacao(ds, pref.campanhaId, pref.fazendaId);
-  const fzOpc = ds.fazendas.filter((f) => ds.ordens.some((o) => o.fazendaId === f.id && o.campanhaId === pref.campanhaId && o.status !== 'cancelada')).sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }));
-  if (pref.fazendaId && !fzOpc.some((f) => f.id === pref.fazendaId)) pref.fazendaId = '';
-  const camp = ds.campanhas.find((c) => c.id === pref.campanhaId);
-  const fz = ds.fazendas.find((f) => f.id === pref.fazendaId);
-  const semCont = m.fazendas.reduce((t, f) => t + f.semContorno, 0);
-  raiz.innerHTML = `${cabecalhoPagina('Mapa de aplicação', 'Talhões do mapa (KML) pintados pela situação na campanha: aplicado, em parte, a aplicar e obstáculo', `<button type="button" class="btn btn-sec" data-mapa-img>${icone('camadas', 15)} Salvar imagem</button>`)}
-    <section class="cartao mapa-filtros">
-      <label class="f-campo"><span>Campanha</span><select data-mf="campanhaId">${camps.map((c) => `<option value="${esc(c.id)}" ${c.id === pref.campanhaId ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
-      <label class="f-campo"><span>Fazenda</span><select data-mf="fazendaId"><option value="">Todas da campanha (${fzOpc.length})</option>${fzOpc.map((f) => `<option value="${esc(f.id)}" ${f.id === pref.fazendaId ? 'selected' : ''}>${esc(f.codigo)} · ${esc(f.nome)}</option>`).join('')}</select></label>
-    </section>
-    <div id="mapa-img">
-      <div class="mapa-img-cab"><div><h1>Mapa de aplicação</h1><p>${esc(camp?.nome ?? '')}${fz ? ` · ${esc(fz.codigo)} · ${esc(fz.nome)}` : ' · todas as fazendas da campanha'}</p></div><small data-mapa-gerado></small></div>
-      ${!m.talhoes.length ? aviso('atencao', ds.talhoes.some((t) => t.poligono?.length) ? 'Nenhum talhão com contorno nas fazendas desta campanha. Confira se o mapa (KML) cobre essas fazendas.' : 'Ainda não há contornos de talhões. Importe o mapa em <b>Fazendas e talhões → Importar mapa de talhões (KML)</b>.') : `
-      <div class="mapa-grade">
-        <section class="cartao mapa-cartao"><div class="mapa-svg" id="mapa-svg">${svgMapa(m)}</div><div class="mapa-tip" hidden></div></section>
-        <aside class="mapa-lado">
-          <section class="cartao"><h3>Situação dos talhões</h3><ul class="mapa-leg">${SITUACOES.map((s) => `<li><i style="background:${s.cor}"></i><span>${esc(s.rotulo)}</span><b>${m.resumo[s.id].n}</b><small>${esc(ha(m.resumo[s.id].ha))}</small></li>`).join('')}<li><i class="hach"></i><span>Restrição de voo (no mapa)</span><b>${m.talhoes.filter((t) => t.restricaoVoo).length}</b><small></small></li></ul>
-          ${semCont ? `<p class="nota">${semCont} talhão(ões) programado(s) sem contorno no mapa não aparecem.</p>` : ''}</section>
-          <section class="cartao"><h3>Produtos da campanha</h3><p class="mapa-camp">${esc(camp?.nome ?? '')}${fz ? ` · ${esc(fz.codigo)} · ${esc(fz.nome)}` : ''}</p>
-            ${m.produtos.length ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Produto</th><th class="dir">Dose</th><th class="dir">Usado</th></tr></thead><tbody>${m.produtos.map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.codigo || p.classe ? `<small class="mapa-sub">${esc([p.codigo, p.classe].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="dir">${p.dose === null ? '—' : `${esc(fmtNum(p.dose, 3))} ${esc(p.unidadeDose)}`}</td><td class="dir">${esc(fmtNum(p.quantidade, 2))} ${esc(p.unidade)}<small class="mapa-sub">em ${esc(fmtNum(p.areaHa, 2))} ha</small></td></tr>`).join('')}</tbody></table>
-            <p class="nota">Usado = dose (real, senão a planejada) × área aplicada${fz ? ' nesta fazenda' : ' na campanha'}.</p>` : '<p class="nota">Nenhum produto cadastrado na calda desta campanha.</p>'}</section>
-          <section class="cartao"><h3>Por fazenda</h3><table class="tabela tabela-simples mapa-tab"><thead><tr><th>Fazenda</th><th class="dir">Aplicado</th><th class="dir">%</th></tr></thead><tbody>${m.fazendas.map((f) => `<tr><td><b>${esc(f.codigo)}</b> ${esc(f.nome)}</td><td class="dir">${esc(fmtNum(f.aplicadoHa, 2))} / ${esc(fmtNum(f.programadoHa, 2))}</td><td class="dir">${f.programadoHa > 0 ? esc(fmtNum((f.aplicadoHa / f.programadoHa) * 100, 0)) + '%' : '—'}</td></tr>`).join('')}</tbody></table></section>
-        </aside>
-      </div>`}
-    </div>`;
-  ligar(raiz, m);
-}
-
-function svgMapa(m: MapaAplicacao): string {
-  const pts = m.talhoes.flatMap((t) => t.poligono);
-  const lat0 = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-  const kx = Math.cos((lat0 * Math.PI) / 180);
-  const xs = pts.map((p) => p[0] * kx), ys = pts.map((p) => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const W = 1000, pad = 24, esc_ = Math.min((W - 2 * pad) / (x1 - x0 || 1e-6), 1e9);
-  const H0 = (y1 - y0) * esc_ + 2 * pad, H = Math.max(260, Math.min(1400, H0));
-  const s2 = Math.min(esc_, (H - 2 * pad) / (y1 - y0 || 1e-6));
-  const ox = (W - (x1 - x0) * s2) / 2, oy = (H - (y1 - y0) * s2) / 2;
-  const P = (p: [number, number]) => `${(ox + (p[0] * kx - x0) * s2).toFixed(1)},${(oy + (y1 - p[1]) * s2).toFixed(1)}`;
-  const rotular = m.talhoes.length <= 160;
-  const centro = (t: TalhaoMapa) => { const n = t.poligono.length; const cx = t.poligono.reduce((s, p) => s + p[0], 0) / n, cy = t.poligono.reduce((s, p) => s + p[1], 0) / n; return P([cx, cy]).split(','); };
-  const polis = m.talhoes.map((t, i) => `<polygon class="mapa-t" data-t="${i}" points="${t.poligono.map(P).join(' ')}" fill="${cor(t.situacao)}" stroke="#ffffff" stroke-width="1.2"${t.restricaoVoo ? ' data-restr="1"' : ''}/>${t.restricaoVoo ? `<polygon points="${t.poligono.map(P).join(' ')}" fill="url(#hach)" pointer-events="none"/>` : ''}`).join('');
-  const rot = rotular ? m.talhoes.map((t) => { const [x, y] = centro(t); return `<text x="${x}" y="${y}" class="mapa-rot" text-anchor="middle" dominant-baseline="middle">${esc(t.codigo)}</text>`; }).join('') : '';
-  // nome da fazenda no centro de cada grupo
-  const nomesFz = m.fazendas.filter((f) => f.comContorno).map((f) => {
-    const ts = m.talhoes.filter((t) => t.fazendaId === f.id).flatMap((t) => t.poligono);
-    const cx = ts.reduce((s, p) => s + p[0], 0) / ts.length, ymax = Math.max(...ts.map((p) => p[1]));
-    const [x, y] = P([cx, ymax]).split(',');
-    return `<text x="${x}" y="${Math.max(14, Number(y) - 8)}" class="mapa-fz" text-anchor="middle">${esc(f.codigo)} · ${esc(f.nome)}</text>`;
-  }).join('');
-  return `<svg viewBox="0 0 ${W} ${H.toFixed(0)}" width="100%" role="img" aria-label="Mapa dos talhões pela situação da aplicação"><defs><pattern id="hach" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#7a1d14" stroke-width="1" opacity=".35"/></pattern></defs>${polis}${rot}${m.fazendas.length > 1 ? nomesFz : ''}</svg>`;
-}
-
-function ligar(raiz: HTMLElement, m: MapaAplicacao) {
-  raiz.querySelectorAll<HTMLSelectElement>('[data-mf]').forEach((s) => s.addEventListener('change', () => {
-    const p = lerPref(); (p as Record<string, string>)[s.dataset.mf!] = s.value; if (s.dataset.mf === 'campanhaId') p.fazendaId = '';
-    try { localStorage.setItem(K, JSON.stringify(p)); } catch { /* opcional */ }
-    renderMapaAplicacao(raiz);
-  }));
-  const tip = raiz.querySelector('.mapa-tip') as HTMLElement | null;
-  const svg = raiz.querySelector('#mapa-svg') as HTMLElement | null;
-  if (tip && svg) {
-    const mostrar = (e: PointerEvent) => {
-      const el = (e.target as Element).closest('[data-t]'); if (!el) { tip.hidden = true; return; }
-      const t = m.talhoes[Number(el.getAttribute('data-t'))]; const fz = estado.ds.fazendas.find((f) => f.id === t.fazendaId);
-      tip.innerHTML = `<b>${esc(fz?.codigo ?? '')} · ${esc(fz?.nome ?? '')} — talhão ${esc(t.codigo)}</b>
-        <span><i style="background:${cor(t.situacao)}"></i>${esc(SITUACOES.find((s) => s.id === t.situacao)!.rotulo)}${t.pct !== null ? ` · ${esc(fmtNum(t.pct * 100, 0))}%` : ''}</span>
-        ${t.campanha ? `<span>Campanha ${esc(t.campanha)}</span>` : ''}
-        <span>Aplicado ${esc(ha(t.aplicadoHa))}${t.programadoHa ? ` de ${esc(ha(t.programadoHa))}` : ''} · área ${esc(ha(t.areaHa))}</span>
-        ${t.os.length ? `<span>OS ${esc(t.os.join(', '))}</span>` : ''}${t.ultimaData ? `<span>Última aplicação ${esc(fmtData(t.ultimaData))}${t.drones.length ? ` · ${esc(t.drones.join(', '))}` : ''}</span>` : ''}${t.produtos.length ? `<span class="prods">${t.aplicadoHa > 0 ? 'Produtos' : 'Produtos previstos'}: ${t.produtos.map((p) => `${esc(p.nome)} ${esc(fmtNum(p.dose, 3))} ${esc(p.unidade)}`).join(' · ')}</span>` : ''}${t.restricaoVoo ? '<span class="restr">Restrição de voo no mapa</span>' : ''}`;
-      const r = svg.getBoundingClientRect(); tip.hidden = false;
-      const x = e.clientX - r.left + 14, y = e.clientY - r.top + 14;
-      tip.style.left = `${Math.min(x, r.width - tip.offsetWidth - 6)}px`; tip.style.top = `${Math.min(y, r.height - tip.offsetHeight - 6)}px`;
-      raiz.querySelectorAll('.mapa-t.ativo').forEach((x2) => x2.classList.remove('ativo')); el.classList.add('ativo');
-    };
-    svg.addEventListener('pointermove', mostrar); svg.addEventListener('pointerdown', mostrar);
-    svg.addEventListener('pointerleave', () => { tip.hidden = true; raiz.querySelectorAll('.mapa-t.ativo').forEach((x2) => x2.classList.remove('ativo')); });
+  const todos = talhoesBase();
+  const zonas = new Map<string, { nome: string; n: number }>();
+  for (const t of todos) { const z = zonas.get(t.z) ?? zonas.set(t.z, { nome: t.n, n: 0 }).get(t.z)!; z.n++; }
+  const fzZona = ds.fazendas.find((f) => chaveMapa(f.codigo, '0').split('|')[0] === pref.zona);
+  const sc = situacaoCampanha(ds, pref.campanhaId, fzZona?.id ?? '');
+  const zonasCamp = new Set(sc.fazendasCampanha.map((id) => chaveMapa(ds.fazendas.find((f) => f.id === id)?.codigo ?? '', '0').split('|')[0]));
+  if (pref.zona && pref.zona !== '*camp' && !zonas.has(pref.zona)) pref.zona = '';
+  const visiveis = todos.filter((t) => !pref.zona ? true : pref.zona === '*camp' ? zonasCamp.has(t.z) : t.z === pref.zona);
+  const infoDe = (t: TalhaoBase): InfoTalhao | undefined => sc.porChave.get(chaveMapa(t.z, t.t));
+  const resumo = Object.fromEntries(SITUACOES.map((s) => [s.id, { n: 0, ha: 0 }])) as Record<SituacaoTalhao, { n: number; ha: number }>;
+  for (const t of visiveis) { const i = infoDe(t); const s = i?.situacao ?? 'fora'; resumo[s].n++; resumo[s].ha += i ? (i.programadoHa || i.aplicadoHa) : (t.a ?? 0); }
+  // por fazenda (só as da campanha)
+  const porFz = new Map<string, { z: string; nome: string; prog: number; apl: number }>();
+  for (const x of sc.info.values()) {
+    const f = ds.fazendas.find((y) => y.id === x.fazendaId); if (!f) continue;
+    if (pref.zona && pref.zona !== '*camp' && chaveMapa(f.codigo, '0').split('|')[0] !== pref.zona) continue;
+    const a = porFz.get(f.id) ?? porFz.set(f.id, { z: f.codigo, nome: f.nome, prog: 0, apl: 0 }).get(f.id)!; a.prog += x.programadoHa; a.apl += x.aplicadoHa;
   }
-  raiz.querySelector('[data-mapa-img]')?.addEventListener('click', async (e) => {
-    const el = raiz.querySelector('#mapa-img') as HTMLElement; const b = e.currentTarget as HTMLButtonElement;
-    const ag = new Date(); const g = el.querySelector('[data-mapa-gerado]') as HTMLElement;
-    g.innerHTML = `Gerado em ${esc(ag.toLocaleDateString('pt-BR'))} ${esc(ag.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${estado.ds.origemBase === 'propria' ? '' : '<br><b>DADOS DE DEMONSTRAÇÃO — fictícios</b>'}`;
-    el.style.setProperty('--larg-tela', `${Math.round(el.getBoundingClientRect().width)}px`);
-    el.classList.add('exportando');
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
-    try { await exportarPNG(el, `mapa-aplicacao-${hojeISO()}.png`, 'Mapa de aplicação', b, ['mapa-tip']); } finally { el.classList.remove('exportando'); }
+  const semContorno = [...sc.info.values()].filter((x) => x.programadoHa > 0 && (!pref.zona || pref.zona === '*camp' || ds.fazendas.find((f) => f.id === x.fazendaId && chaveMapa(f.codigo, '0').split('|')[0] === pref.zona))).filter((x) => !todos.some((t) => sc.porChave.get(chaveMapa(t.z, t.t)) === x)).length;
+  const camp = ds.campanhas.find((c) => c.id === pref.campanhaId);
+  const zonaSel = pref.zona && pref.zona !== '*camp' ? zonas.get(pref.zona) : null;
+  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-mapa-imp>${icone('rota', 15)} ${base ? 'Atualizar mapa (KML)' : 'Importar mapa (KML)'}</button>` : ''}<button type="button" class="btn btn-sec" data-mapa-img ${todos.length ? '' : 'disabled'}>${icone('camadas', 15)} Salvar imagem</button>`;
+  raiz.innerHTML = `${cabecalhoPagina('Mapa de aplicação', 'Talhões de todas as fazendas sobre o satélite, pintados pela situação na campanha', acoes)}
+    ${avisoBase ? aviso('atencao', esc(avisoBase)) : ''}
+    ${!todos.length ? aviso('info', ehGestor() ? 'Ainda não há mapa de talhões. Clique em <b>Importar mapa (KML)</b> e escolha o mapa da safra (ex.: Mapa_2026.kml). Ele fica guardado à parte, na nuvem, só para quem tem acesso.' : 'Ainda não há mapa de talhões. Peça ao Gestor para importar o KML do mapa da safra.') : `
+    <div id="mapa-img" class="mapa-app">
+      <aside class="mapa-lado">
+        <div class="mapa-img-cab"><h1>Mapa de aplicação</h1><p>${esc(camp?.nome ?? '')}${zonaSel ? ` · ${esc(pref.zona)} · ${esc(zonaSel.nome)}` : ''}</p><small data-mapa-gerado></small></div>
+        <section class="cartao mapa-filtros">
+          <label class="f-campo"><span>Campanha</span><select data-mf="campanhaId">${camps.map((c) => `<option value="${esc(c.id)}" ${c.id === pref.campanhaId ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
+          <label class="f-campo"><span>Fazenda</span><select data-mf="zona"><option value="">Todas do mapa (${zonas.size})</option><option value="*camp" ${pref.zona === '*camp' ? 'selected' : ''}>Só as da campanha (${zonasCamp.size})</option>${[...zonas.entries()].sort((a, b) => Number(a[0]) - Number(b[0]) || a[0].localeCompare(b[0])).map(([z, v]) => `<option value="${esc(z)}" ${z === pref.zona ? 'selected' : ''}>${esc(z)} · ${esc(v.nome)} (${v.n})${zonasCamp.has(z) ? ' •' : ''}</option>`).join('')}</select></label>
+        </section>
+        <section class="cartao"><h3>Situação dos talhões</h3><ul class="mapa-leg">${SITUACOES.map((s) => `<li><i style="${s.id === 'fora' ? 'background:#fff;border:1px solid #9aa5b4' : `background:${s.cor}`}"></i><span>${esc(s.rotulo)}</span><b>${fmtNum(resumo[s.id].n, 0)}</b><small>${esc(fmtNum(resumo[s.id].ha, 0))} ha</small></li>`).join('')}<li><i class="hach"></i><span>Restrição de voo (do mapa)</span><b>${fmtNum(visiveis.filter((t) => t.rv).length, 0)}</b></li></ul>
+          ${semContorno ? `<p class="nota">${semContorno} talhão(ões) programado(s) não foram achados no mapa (zona + número do talhão) e não aparecem.</p>` : ''}</section>
+        <section class="cartao mapa-cam" data-sem-exportar><h3>Camadas</h3>
+          <label class="mapa-chk"><input type="checkbox" data-mc="sat" ${pref.sat ? 'checked' : ''}> Satélite (Esri)</label>
+          <label class="mapa-chk"><input type="checkbox" data-mc="sit" ${pref.sit ? 'checked' : ''}> Situação da aplicação</label>
+          <label class="mapa-chk"><input type="checkbox" data-mc="rv" ${pref.rv ? 'checked' : ''}> Restrição de voo</label>
+          <label class="mapa-chk"><input type="checkbox" data-mc="nomes" ${pref.nomes ? 'checked' : ''}> Nomes das fazendas</label></section>
+        <section class="cartao"><h3>Produtos da campanha</h3>
+          ${sc.produtos.length ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Produto</th><th class="dir">Dose</th><th class="dir">Usado</th></tr></thead><tbody>${sc.produtos.map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.codigo || p.classe ? `<small class="mapa-sub">${esc([p.codigo, p.classe].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="dir">${p.dose === null ? '—' : `${esc(fmtNum(p.dose, 3))} ${esc(p.unidadeDose)}`}</td><td class="dir">${esc(n2(p.quantidade))} ${esc(p.unidade)}<small class="mapa-sub">em ${esc(n2(p.areaHa))} ha</small></td></tr>`).join('')}</tbody></table><p class="nota">Usado = dose (real, senão a planejada) × área aplicada${zonaSel ? ' nesta fazenda' : ' na campanha'}.</p>` : '<p class="nota">Nenhum produto na calda desta campanha.</p>'}</section>
+        <section class="cartao"><h3>Por fazenda</h3>${porFz.size ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Fazenda</th><th class="dir">Aplicado / prog.</th><th class="dir">%</th></tr></thead><tbody>${[...porFz.values()].sort((a, b) => a.z.localeCompare(b.z, 'pt-BR', { numeric: true })).map((f) => `<tr><td><b>${esc(f.z)}</b> ${esc(f.nome)}</td><td class="dir">${esc(n2(f.apl))} / ${esc(n2(f.prog))}</td><td class="dir">${f.prog > 0 ? `${esc(fmtNum((f.apl / f.prog) * 100, 0))}%` : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="nota">Nenhuma OS desta campanha nas fazendas mostradas.</p>'}</section>
+        <p class="nota mapa-origem">${base ? `Mapa: ${esc(base.arquivo)} · ${fmtNum(base.talhoes.length, 0)} talhões · importado em ${esc(fmtData(base.importadoEm.slice(0, 10)))}` : 'Mapa: contornos ligados aos talhões do app.'}</p>
+      </aside>
+      <section class="cartao mapa-cartao"><div id="mapa-leaflet" class="mapa-leaflet"></div></section>
+    </div>`}`;
+  if (todos.length) desenharMapa(raiz, visiveis, infoDe, pref, sc.campanha);
+  ligar(raiz);
+}
+
+function desenharMapa(raiz: HTMLElement, visiveis: TalhaoBase[], infoDe: (t: TalhaoBase) => InfoTalhao | undefined, pref: Pref, campanha: string) {
+  if (mapa) { mapa.remove(); mapa = null; }
+  const el = raiz.querySelector('#mapa-leaflet') as HTMLElement;
+  mapa = L.map(el, { preferCanvas: true, zoomSnap: 0.25, maxZoom: 19, attributionControl: true });
+  mapa.attributionControl.setPrefix(false);
+  if (pref.sat) L.tileLayer(ESRI, { maxZoom: 19, maxNativeZoom: 18, attribution: FONTE_ESRI, crossOrigin: 'anonymous' }).addTo(mapa);
+  else el.classList.add('sem-sat');
+  // a vista vem antes das camadas (o desenho em canvas precisa do mapa já posicionado)
+  let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
+  for (const t of visiveis) for (const [la, lo] of t.p) { if (la < la0) la0 = la; if (la > la1) la1 = la; if (lo < lo0) lo0 = lo; if (lo > lo1) lo1 = lo; }
+  if (visiveis.length) mapa.fitBounds([[la0, lo0], [la1, lo1]], { padding: [16, 16] }); else mapa.setView([-22.9, -49.9], 11);
+  const cv = L.canvas({ padding: 0.5, tolerance: 3 });
+  const grupo: L.Polygon[] = [];
+  const restr = L.layerGroup().addTo(mapa);
+  const fz = estado.ds.fazendas;
+  for (const t of visiveis) {
+    const i = infoDe(t); const s = i?.situacao ?? 'fora'; const pinta = pref.sit && s !== 'fora';
+    const pl = L.polygon(t.p, { renderer: cv, color: '#ffffff', weight: pinta ? 0.8 : 1, opacity: 0.95, fillColor: pinta ? corSit(s) : '#000', fillOpacity: pinta ? 0.6 : 0.001 });
+    pl.bindTooltip(() => {
+      const f = fz.find((x) => chaveMapa(x.codigo, '0').split('|')[0] === t.z);
+      const st = SITUACOES.find((x) => x.id === s)!;
+      return `<b>${esc(t.z)} · ${esc(f?.nome ?? t.n)} — talhão ${esc(t.t)}</b>
+        ${i ? `<span><i style="background:${st.cor}"></i>${esc(st.rotulo)}${i.pct !== null ? ` · ${esc(fmtNum(i.pct * 100, 0))}%` : ''}</span>
+        <span>Campanha ${esc(campanha)}${i.os.length ? ` · OS ${esc(i.os.join(', '))}` : ''}</span>
+        <span>Aplicado ${esc(n2(i.aplicadoHa))} ha${i.programadoHa ? ` de ${esc(n2(i.programadoHa))} ha` : ''}</span>
+        ${i.ultimaData ? `<span>Última aplicação ${esc(fmtData(i.ultimaData))}${i.drones.length ? ` · ${esc(i.drones.join(', '))}` : ''}</span>` : ''}
+        ${i.produtos.length ? `<span class="prods">${i.aplicadoHa > 0 ? 'Produtos' : 'Produtos previstos'}: ${i.produtos.map((p) => `${esc(p.nome)} ${esc(fmtNum(p.dose, 3))} ${esc(p.unidade)}`).join(' · ')}</span>` : ''}` : '<span>Sem OS nesta campanha</span>'}
+        <span class="mut">Área plantada ${t.a !== null ? `${esc(n2(t.a))} ha` : '—'}${t.e ? ` · estágio ${esc(t.e)}` : ''}${t.c ? ` · último corte ${esc(t.c)}` : ''}${t.v ? ` · ${esc(t.v)}` : ''}</span>
+        ${t.rv ? '<span class="restr">Restrição de voo no mapa</span>' : ''}`;
+    }, { className: 'mapa-tip-l', sticky: true, direction: 'top', offset: [0, -8] });
+    pl.addTo(mapa); grupo.push(pl);
+    if (pref.rv && t.rv) L.polygon(t.p, { renderer: cv, color: '#ff3b30', weight: 1.6, dashArray: '3 3', fill: false, interactive: false }).addTo(restr);
+  }
+  // nomes das fazendas: com uma fazenda escolhida ou com zoom de perto (senão embolam)
+  const nomes = L.layerGroup().addTo(mapa);
+  const desenharNomes = () => {
+    nomes.clearLayers();
+    if (!pref.nomes || !mapa || (!(pref.zona && pref.zona !== '*camp') && mapa.getZoom() < 12.5)) return;
+    const porZ = new Map<string, TalhaoBase[]>(); for (const t of visiveis) (porZ.get(t.z) ?? porZ.set(t.z, []).get(t.z)!).push(t);
+    for (const [z, ts] of porZ) {
+      let la = 0, lo = 0, n = 0; for (const t of ts) for (const p of t.p) { la += p[0]; lo += p[1]; n++; }
+      L.tooltip({ permanent: true, direction: 'center', className: 'mapa-nome-l' }).setLatLng([la / n, lo / n]).setContent(`${esc(z)} · ${esc(ts[0].n.replace(/^(Fazenda|S[íi]tio) /i, ''))}`).addTo(nomes);
+    }
+  };
+  desenharNomes();
+  mapa.on('zoomend', desenharNomes);
+}
+
+function ligar(raiz: HTMLElement) {
+  raiz.querySelectorAll<HTMLSelectElement>('[data-mf]').forEach((s) => s.addEventListener('change', () => {
+    const p = lerPref(); (p as unknown as Record<string, string>)[s.dataset.mf!] = s.value; if (s.dataset.mf === 'campanhaId' && p.zona !== '*camp') p.zona = p.zona; salvarPref(p); desenharTela(raiz);
+  }));
+  raiz.querySelectorAll<HTMLInputElement>('[data-mc]').forEach((c) => c.addEventListener('change', () => {
+    const p = lerPref(); (p as unknown as Record<string, boolean>)[c.dataset.mc!] = c.checked; salvarPref(p); desenharTela(raiz);
+  }));
+  raiz.querySelector('[data-mapa-imp]')?.addEventListener('click', () => importar(raiz));
+  raiz.querySelector('[data-mapa-img]')?.addEventListener('click', (e) => { void salvarImagemMapa(raiz, e.currentTarget as HTMLButtonElement); });
+}
+
+/**
+ * Imagem do mapa montada por partes (satélite + talhões + nomes à esquerda; legenda, produtos e fazendas à direita).
+ * "Fotografar" a página inteira trava com o mapa (milhares de talhões e imagens de outro servidor).
+ */
+async function salvarImagemMapa(raiz: HTMLElement, b: HTMLButtonElement) {
+  const box = raiz.querySelector('#mapa-leaflet') as HTMLElement | null; const lado = raiz.querySelector('.mapa-lado') as HTMLElement | null;
+  if (!box || !lado || !mapa) return;
+  const rot = b.innerHTML; b.disabled = true; b.textContent = 'Gerando imagem…';
+  try {
+    const r0 = box.getBoundingClientRect(); const esc2 = 2;
+    const mapaCv = document.createElement('canvas'); mapaCv.width = Math.round(r0.width * esc2); mapaCv.height = Math.round(r0.height * esc2);
+    const g = mapaCv.getContext('2d')!; g.scale(esc2, esc2);
+    g.fillStyle = '#22301f'; g.fillRect(0, 0, r0.width, r0.height);
+    const pos = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - r0.left, y: r.top - r0.top, w: r.width, h: r.height }; };
+    let semSat = false, desenhou = 0;
+    for (const img of box.querySelectorAll<HTMLImageElement>('.leaflet-tile-pane img.leaflet-tile')) {
+      if (!img.complete || !img.naturalWidth) continue; const p = pos(img);
+      try { g.drawImage(img, p.x, p.y, p.w, p.h); desenhou++; } catch { semSat = true; }
+    }
+    for (const c of box.querySelectorAll<HTMLCanvasElement>('.leaflet-overlay-pane canvas')) { const p = pos(c); g.drawImage(c, p.x, p.y, p.w, p.h); }
+    g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff';
+    for (const t of box.querySelectorAll<HTMLElement>('.mapa-nome-l')) { const p = pos(t); g.strokeText(t.textContent ?? '', p.x + p.w / 2, p.y + p.h / 2); g.fillText(t.textContent ?? '', p.x + p.w / 2, p.y + p.h / 2); }
+    const fonte = semSat ? 'Satélite indisponível para a imagem' : desenhou ? FONTE_ESRI : 'Sem fundo de satélite';
+    g.font = '11px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.lineWidth = 3; g.strokeText(fonte, r0.width - 8, r0.height - 6); g.fillText(fonte, r0.width - 8, r0.height - 6);
+    try { mapaCv.toDataURL(); } catch { throw new Error('o navegador bloqueou o satélite na imagem: desligue a camada Satélite e tente de novo'); }
+    // lateral (legenda, produtos, por fazenda) com o cabeçalho
+    lado.classList.add('exportando-lado');
+    const ag = new Date();
+    const cab = lado.querySelector('.mapa-img-cab') as HTMLElement; const ger = cab.querySelector('[data-mapa-gerado]') as HTMLElement;
+    ger.innerHTML = `Gerado em ${esc(ag.toLocaleDateString('pt-BR'))} ${esc(ag.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${estado.ds.origemBase === 'propria' ? '' : ' · <b>DADOS DE DEMONSTRAÇÃO</b>'}`;
+    let ladoCv: HTMLCanvasElement;
+    try { ladoCv = await toCanvas(lado, { pixelRatio: esc2, backgroundColor: '#f3f5f9', skipFonts: true, filter: (n) => !(n instanceof HTMLElement && (n.dataset.semExportar !== undefined || n.classList.contains('mapa-filtros'))) }); }
+    finally { lado.classList.remove('exportando-lado'); }
+    const pad = 16 * esc2, W = ladoCv.width + mapaCv.width + pad * 3, H = Math.max(ladoCv.height, mapaCv.height) + pad * 2;
+    const fin = document.createElement('canvas'); fin.width = W; fin.height = H; const f = fin.getContext('2d')!;
+    f.fillStyle = '#f3f5f9'; f.fillRect(0, 0, W, H); f.drawImage(ladoCv, pad, pad); f.drawImage(mapaCv, ladoCv.width + pad * 2, pad);
+    const blob: Blob | null = await new Promise((ok) => fin.toBlob(ok, 'image/png'));
+    if (!blob) throw new Error('o navegador não gerou a imagem');
+    const arquivo = `mapa-aplicacao-${hojeISO()}.png`; const file = new File([blob], arquivo, { type: 'image/png' });
+    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
+    if (nav.canShare && nav.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) await nav.share({ files: [file], title: 'Mapa de aplicação' });
+    else { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = arquivo; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
+    toast(semSat ? 'Imagem gerada (sem o satélite: o servidor de imagens não liberou).' : 'Imagem gerada.', 'ok');
+  } catch (er) {
+    if ((er as Error).name !== 'AbortError') toast(`Não foi possível gerar a imagem: ${(er as Error).message}`, 'erro');
+  } finally { b.disabled = false; b.innerHTML = rot; }
+}
+
+function importar(raiz: HTMLElement) {
+  const m = abrirModal('Importar mapa de talhões (KML)', `
+    <p class="nota">Escolha o KML do mapa da safra, com um polígono por talhão e os campos <b>cod_zona</b> e <b>cod_talhao</b>. Entram <b>todas as fazendas</b> do arquivo. O mapa fica guardado à parte, na nuvem, e só quem tem acesso vê. Ele substitui o mapa anterior. Os talhões do app são ligados pela zona (= código da fazenda) e pelo número do talhão. Nada muda nas OS nem nos lançamentos.</p>
+    <label class="btn btn-pri">${icone('camadas', 15)} Escolher arquivo .kml<input type="file" accept=".kml" data-mi="arq" hidden></label>
+    <div data-mi="res"></div>`, { largura: 'lg', rodapeHTML: '<button class="btn btn-sec" data-fechar>Cancelar</button><button class="btn btn-pri" data-mi="ok" disabled>Salvar mapa</button>' });
+  let novo: MapaBase | null = null;
+  const res = m.el.querySelector('[data-mi="res"]') as HTMLElement;
+  m.el.querySelector('[data-mi="arq"]')!.addEventListener('change', async (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
+    res.innerHTML = '<p class="muted">Lendo o mapa…</p>';
+    const l = lerMapaTalhoes(await f.text());
+    if (l.erros.length) { res.innerHTML = aviso('critico', l.erros.map(esc).join('<br>')); novo = null; return; }
+    novo = paraMapaBase(l, f.name, new Date().toISOString());
+    const ds = estado.ds; const cods = new Set(ds.fazendas.map((x) => chaveMapa(x.codigo, '0').split('|')[0]));
+    const zonas = new Set(novo.talhoes.map((t) => t.z));
+    const ligadas = [...zonas].filter((z) => cods.has(z)).length;
+    const kb = Math.round(JSON.stringify(novo).length / 1024);
+    res.innerHTML = `<div class="chips-info"><span>Talhões <b>${fmtNum(novo.talhoes.length, 0)}</b></span><span>Zonas (fazendas) <b>${zonas.size}</b></span><span>Fazendas do app achadas no mapa <b>${ligadas}</b> de ${ds.fazendas.length}</span><span>Restrição de voo <b>${novo.talhoes.filter((t) => t.rv).length}</b></span><span>Tamanho <b>${fmtNum(kb / 1024, 1)} MB</b></span></div>`;
+    (m.el.querySelector('[data-mi="ok"]') as HTMLButtonElement).disabled = false;
+  });
+  m.el.querySelector('[data-mi="ok"]')!.addEventListener('click', async (e) => {
+    if (!novo) return; const b = e.currentTarget as HTMLButtonElement; b.disabled = true; b.textContent = 'Salvando…';
+    try { base = await salvarMapaBase(novo); avisoBase = ''; m.fechar(); toast(`Mapa salvo: ${fmtNum(base.talhoes.length, 0)} talhões.`, 'ok'); desenharTela(raiz); }
+    catch (er) { res.insertAdjacentHTML('beforeend', aviso('critico', esc((er as Error).message))); b.disabled = false; b.textContent = 'Salvar mapa'; }
   });
 }

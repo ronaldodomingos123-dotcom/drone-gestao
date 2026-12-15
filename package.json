@@ -1,7 +1,7 @@
 {
   "name": "drone-agricola-prototype",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.12.0",
   "type": "module",
   "description": "Protótipo isolado (Fase 1) de plataforma de gestão de aplicações com drones agrícolas. Dados 100% fictícios.",
   "scripts": {
@@ -11,13 +11,15 @@
     "e2e": "python3 tests/e2e/fluxo.py && python3 tests/e2e/campo.py && python3 tests/e2e/fase2.py"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.12",
     "esbuild": "^0.28.0",
     "typescript": "^6.0.0"
   },
   "dependencies": {
     "html-to-image": "^1.11.13",
-    "pdfjs-dist": "6.2.108",
     "jszip": "3.10.1",
-    "pdf-lib": "1.17.1"
+    "leaflet": "^1.9.4",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.2.108"
   }
 }

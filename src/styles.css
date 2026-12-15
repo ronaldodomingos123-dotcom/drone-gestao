@@ -1231,39 +1231,45 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 /* Sequência: o fechamento aplicado × obstáculos fica só na tela (fora da imagem e da impressão) */
 #seq.exportando .seq-fech { display: none; }
 @media print { .seq-fech { display: none !important; } }
-/* Mapa de aplicação */
-.mapa-filtros { display: flex; gap: 12px; flex-wrap: wrap; padding: 12px 16px; }
-.mapa-filtros .f-campo { min-width: 240px; }
-.mapa-grade { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: start; }
-@media (max-width: 1000px) { .mapa-grade { grid-template-columns: 1fr; } }
-.mapa-cartao { position: relative; padding: 8px; }
-.mapa-svg svg { display: block; touch-action: manipulation; }
-.mapa-t { cursor: pointer; transition: opacity .1s; }
-.mapa-t.ativo { stroke: #0f1c2e; stroke-width: 2.4; }
-.mapa-rot { font-size: 9px; fill: #0f1c2e; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: rgba(255,255,255,.75); stroke-width: 2px; }
-.mapa-fz { font-size: 13px; font-weight: 700; fill: #0f1c2e; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
-.mapa-tip { position: absolute; z-index: 5; max-width: 300px; background: #0f1c2e; color: #fff; border-radius: 8px; padding: 9px 11px; font-size: 12.5px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
-.mapa-tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-.mapa-tip .restr { color: #ffb4a8; }
-.mapa-lado { display: flex; flex-direction: column; gap: 14px; }
-.mapa-lado .cartao { padding: 14px 16px; }
-.mapa-lado h3 { margin: 0 0 10px; font-size: 14px; }
-.mapa-leg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+
+
+/* Mapa de aplicação (satélite) */
+.mapa-app { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 14px; align-items: start; }
+.mapa-lado { display: flex; flex-direction: column; gap: 12px; }
+.mapa-lado .cartao { padding: 12px 14px; }
+.mapa-lado h3 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-2, #5b6b83); }
+.mapa-filtros { display: flex; flex-direction: column; gap: 8px; }
+.mapa-leg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
 .mapa-leg li { display: grid; grid-template-columns: 16px 1fr auto; column-gap: 8px; align-items: center; }
 .mapa-leg li small { grid-column: 2 / 4; color: var(--texto-2, #5b6b83); font-size: 11.5px; }
-.mapa-leg li small:empty { display: none; }
 .mapa-leg i { width: 14px; height: 14px; border-radius: 3px; display: block; }
-.mapa-leg i.hach { background: repeating-linear-gradient(45deg, rgba(180,35,24,.55) 0 1.5px, #fff 1.5px 5px); border: 1px solid #e6c3bf; }
+.mapa-leg i.hach { border: 1.6px dashed #ff3b30; }
+.mapa-cam .mapa-chk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; cursor: pointer; }
 .mapa-tab td, .mapa-tab th { font-size: 12.5px; }
-.mapa-img-cab { display: none; }
-#mapa-img.exportando { width: max(1200px, var(--larg-tela, 0px)); box-sizing: border-box; padding: 16px; background: #f3f5f9; }
-#mapa-img.exportando .mapa-img-cab { display: flex; justify-content: space-between; align-items: flex-end; margin: 0 0 12px; }
-#mapa-img.exportando .mapa-img-cab h1 { font-size: 24px; margin: 0; }
-#mapa-img.exportando .mapa-img-cab p { margin: 2px 0 0; color: #5b6b83; }
-#mapa-img.exportando .mapa-img-cab small { color: #5b6b83; text-align: right; }
-#mapa-img.exportando .mapa-grade { grid-template-columns: minmax(0, 1fr) 320px; }
-.mapa-tip[hidden] { display: none; }
-
-.mapa-camp { margin: -4px 0 10px; font-size: 12.5px; color: var(--texto-2, #5b6b83); }
 .mapa-sub { display: block; font-size: 11px; color: var(--texto-2, #5b6b83); font-weight: 400; }
-.mapa-tip .prods { color: #cfe3ff; }
+.mapa-origem { font-size: 11.5px; }
+.mapa-cartao { padding: 0; overflow: hidden; position: sticky; top: 76px; }
+.mapa-leaflet { height: calc(100vh - 170px); min-height: 480px; background: #22301f; }
+.mapa-leaflet.sem-sat { background: #22301f; }
+.leaflet-container { font-family: inherit; }
+.mapa-tip-l { width: 300px; white-space: normal !important; background: #0f1c2e !important; color: #fff !important; border: 0 !important; border-radius: 8px !important; padding: 9px 11px !important; font-size: 12.5px !important; line-height: 1.45; box-shadow: 0 6px 20px rgba(0,0,0,.3) !important; display: flex !important; flex-direction: column; gap: 2px; }
+.mapa-tip-l::before { display: none; }
+.mapa-tip-l i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.mapa-tip-l .prods { color: #cfe3ff; } .mapa-tip-l .restr { color: #ffb4a8; } .mapa-tip-l .mut { color: #b8c3d3; }
+.mapa-nome-l { background: transparent !important; border: 0 !important; box-shadow: none !important; color: #fff !important; font-weight: 700; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.mapa-nome-l::before { display: none; }
+.mapa-img-cab { display: none; }
+#mapa-img.exportando .mapa-img-cab { display: block; }
+#mapa-img.exportando .mapa-img-cab h1 { font-size: 22px; margin: 0; } #mapa-img.exportando .mapa-img-cab p { margin: 2px 0; color: #5b6b83; } #mapa-img.exportando .mapa-img-cab small { color: #5b6b83; }
+#mapa-img.exportando .mapa-cartao { position: static; }
+@media (max-width: 900px) {
+  .mapa-app { grid-template-columns: 1fr; }
+  .mapa-cartao { order: -1; position: static; }
+  .mapa-leaflet { height: 62vh; min-height: 360px; }
+}
+
+.mapa-lado.exportando-lado { width: 330px; }
+.mapa-lado.exportando-lado .mapa-img-cab { display: block; }
+.mapa-lado.exportando-lado .mapa-img-cab h1 { font-size: 20px; margin: 0; } .mapa-lado.exportando-lado .mapa-img-cab p { margin: 2px 0; color: #5b6b83; font-size: 13px; } .mapa-lado.exportando-lado .mapa-img-cab small { color: #5b6b83; font-size: 11.5px; }
+
+.mapa-leaflet.leaflet-container { background: #22301f; }

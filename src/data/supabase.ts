@@ -97,6 +97,12 @@ export async function lerDataset(comDados: boolean): Promise<LinhaDataset | null
   return r?.[0] ?? null;
 }
 
+/** Camada base do mapa (todas as fazendas), à parte da base de dados. */
+export async function lerMapaNuvem(comDados: boolean): Promise<{ versao: number; dados?: unknown } | null> {
+  const r = await autenticado(`/rest/v1/mapa_talhoes?id=eq.1&select=versao${comDados ? ',dados' : ''}`, { method: 'GET' }) as { versao: number; dados?: unknown }[];
+  return r?.[0] ?? null;
+}
+
 export async function entrar(email: string, senha: string) {
   const r = await req('/auth/v1/token?grant_type=password', { method: 'POST', auth: false, body: JSON.stringify({ email: email.trim(), password: senha }) }) as Record<string, unknown>;
   aceitarToken(r);

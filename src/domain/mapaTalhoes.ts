@@ -12,6 +12,7 @@ export interface TalhaoMapa {
   zona: string; talhao: string; fnOriginal: string; nomeFazenda: string; nomeZona: string;
   plantada: number | null; total: number | null; carreador: number | null;
   restricaoVoo: boolean; restricao: string; anel: [number, number][];
+  estagio?: string; corteAnterior?: string; variedade?: string;
 }
 export interface LeituraMapa { talhoes: TalhaoMapa[]; erros: string[]; zonas: number }
 
@@ -19,7 +20,7 @@ const n = (v: string | undefined) => { if (!v) return null; const x = Number(v.t
 const semZero = (s: string) => s.trim().replace(/^0+(?=\d)/, '');
 
 /** Douglas–Peucker em metros (projeção local). */
-function simplificar(p: [number, number][], tolM = 0.5): [number, number][] {
+export function simplificar(p: [number, number][], tolM = 0.5): [number, number][] {
   if (p.length <= 4) return p;
   const lat0 = p[0][1], kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110540;
   const q = p.map(([x, y]) => [x * kx, y * ky]);
@@ -50,7 +51,7 @@ export function lerMapaTalhoes(texto: string): LeituraMapa {
     if (!ext || !d.cod_zona || !d.cod_talhao) continue;
     const anel = ext.trim().split(/\s+/).map((c) => c.split(',').map(Number)).filter((c) => Number.isFinite(c[0]) && Number.isFinite(c[1])).map((c) => [c[0], c[1]] as [number, number]);
     if (anel.length < 3) continue;
-    talhoes.push({ zona: semZero(d.cod_zona), talhao: semZero(d.cod_talhao), fnOriginal: semZero(d.cod_fazenda ?? ''), nomeFazenda: (d.nome_fazenda ?? '').trim(), nomeZona: (d.nome_zona ?? '').trim(), plantada: n(d.area_plantada), total: n(d.area_total), carreador: n(d.area_carreador), restricaoVoo: d.restricao_voo === '1', restricao: d.restricao && d.restricao !== '-' ? d.restricao : '', anel });
+    talhoes.push({ zona: semZero(d.cod_zona), talhao: semZero(d.cod_talhao), fnOriginal: semZero(d.cod_fazenda ?? ''), nomeFazenda: (d.nome_fazenda ?? '').trim(), nomeZona: (d.nome_zona ?? '').trim(), plantada: n(d.area_plantada), total: n(d.area_total), carreador: n(d.area_carreador), restricaoVoo: d.restricao_voo === '1', restricao: d.restricao && d.restricao !== '-' ? d.restricao : '', anel, estagio: (d.estagio ?? '').trim(), corteAnterior: (d.cort_anterior ?? '').trim(), variedade: (d.nome_variedade ?? '').trim() });
   }
   if (!talhoes.length) return { talhoes, erros: ['Nenhum talhão com cod_zona e cod_talhao encontrado no KML.'], zonas: 0 };
   return { talhoes, erros: [], zonas: new Set(talhoes.map((t) => t.zona)).size };
@@ -92,4 +93,19 @@ export function aplicarMapaTalhoes(ds: Dataset, l: LeituraMapa, o: { criarTalhoe
   }
   registrar(ds, { entidade: 'base', entidadeId: 'mapa-talhoes', acao: 'importar', resumo: `Mapa de talhões: ${r.ligados} contorno(s) em ${r.fazendas} fazenda(s); ${r.criados} talhão(ões) criado(s); ${r.areasAtualizadas} área(s) atualizada(s).` });
   return r;
+}
+
+/** Camada base do mapa (todas as fazendas do KML), guardada à parte da base de dados. Coordenadas [lat, lon]. */
+export interface TalhaoBase { z: string; t: string; n: string; a: number | null; rv: boolean; e: string; c: string; v: string; p: [number, number][] }
+export interface MapaBase { versao: number; importadoEm: string; arquivo: string; talhoes: TalhaoBase[] }
+
+/** Converte a leitura do KML na camada base (contorno simplificado a 0,8 m). */
+export function paraMapaBase(l: LeituraMapa, arquivo: string, agora: string): MapaBase {
+  return {
+    versao: 0, importadoEm: agora, arquivo,
+    talhoes: l.talhoes.map((t) => ({
+      z: t.zona, t: t.talhao, n: t.nomeZona || t.nomeFazenda, a: t.plantada, rv: t.restricaoVoo, e: t.estagio ?? '', c: t.corteAnterior ?? '', v: t.variedade ?? '',
+      p: simplificar(t.anel, 0.8).map(([lon, lat]) => [Math.round(lat * 1e6) / 1e6, Math.round(lon * 1e6) / 1e6] as [number, number]),
+    })),
+  };
 }

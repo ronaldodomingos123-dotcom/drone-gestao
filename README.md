@@ -157,6 +157,14 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Mapa de aplicação com satélite (v1.12.0)
+
+- Aba **Mapa de aplicação** (grupo Operação): os talhões de **todas as fazendas** do mapa da safra (KML) sobre a imagem de satélite (**Esri World Imagery**, com a fonte citada no mapa), com zoom e arrastar no computador e no celular. Cada talhão é pintado pela situação na campanha: aplicado (≥ 95%), em parte, programado a aplicar, OS concluída com saldo (obstáculo) ou sem OS; restrição de voo do KML com contorno vermelho tracejado. Camadas com liga/desliga (satélite, situação, restrição, nomes).
+- Ao tocar no talhão: campanha, OS, aplicado × programado, última aplicação e drone, produtos e doses (ou os previstos), área plantada, estágio, último corte e variedade (do KML). Ao lado: legenda com nº de talhões e ha, **Produtos da campanha** (dose e quantidade usada = dose × área) e o aplicado por fazenda.
+- **Importar mapa (KML)** (Gestor): o mapa (~3 MB) fica **à parte da base de dados**, numa tabela própria na nuvem (`mapa_talhoes`, lida só por quem tem acesso e gravada só pelo Gestor, via `salvar_mapa`) e numa cópia no aparelho (IndexedDB), baixada de novo só quando muda. Os talhões do app são ligados pela zona (= código da fazenda) + número do talhão. **Precisa rodar `supabase/atualizacao-v1.12.0-mapa.sql`.**
+- **Salvar imagem** monta o PNG por partes (satélite + talhões + nomes, e a lateral com legenda e produtos).
+- Testes: `tests/e2e/mapa_aplicacao.py [mapa.kml]` (10), RLS `tests/sql/rodar_teste_rls.sh` (64, com 9 do mapa).
+
 ## Relatório "Produtos aplicados — base para filtro" (v1.11.0)
 
 - Novo relatório em **Relatórios**: uma linha por produto × talhão × operação (e lançamentos sem horário, com a calda da OS), com data, turno, início/fim, OS, campanha, unidade, FN, fazenda, talhão, zona, drone, operador, área, **área única**, produto, código, classe, dose (real ou planejada), quantidade (dose × área), lote, calda (L/ha) e volume de calda. Usa os filtros de período, campanha, unidade, fazenda, OS, aeronave e operador, mais um filtro de **Produto**.

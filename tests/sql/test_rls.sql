@@ -102,6 +102,17 @@ select _tentar('sem login: NÃO lê versão anterior', 'anon', null, format('sel
 select _tentar('líder NÃO lê versão anterior', 'authenticated', :L, format('select public.ler_versao(%s)::text', :h1), 'ERRO');
 select _tentar('gestor lê versão anterior (para recuperar voos)', 'authenticated', :G, format('select (public.ler_versao(%s)->>''versao'')', :h1), '1');
 
+-- ---- Mapa de aplicação (v1.12.0): camada base à parte ----
+select _tentar('mapa: sem login NÃO lê', 'anon', null, 'select count(*)::text from public.mapa_talhoes', 'ERRO');
+select _tentar('mapa: líder NÃO grava', 'authenticated', :L, 'select public.salvar_mapa(''{"talhoes":[]}''::jsonb)::text', 'ERRO');
+select _tentar('mapa: visualizador NÃO grava', 'authenticated', :V, 'select public.salvar_mapa(''{"talhoes":[]}''::jsonb)::text', 'ERRO');
+select _tentar('mapa: ninguém grava direto na tabela', 'authenticated', :G, 'update public.mapa_talhoes set versao = 99 where id = 1 returning versao::text', 'ERRO');
+select _tentar('mapa: gestor rejeita mapa sem talhões', 'authenticated', :G, 'select public.salvar_mapa(''{"x":1}''::jsonb)::text', 'ERRO');
+select _tentar('mapa: gestor grava (versão 1)', 'authenticated', :G, 'select (public.salvar_mapa(''{"talhoes":[{"z":"90","t":"1"}]}''::jsonb)->>''versao'')', '1');
+select _tentar('mapa: gestor LÊ', 'authenticated', :G, 'select jsonb_array_length(dados->''talhoes'')::text from public.mapa_talhoes', '1');
+select _tentar('mapa: ex-líder (sem acesso) NÃO vê o mapa', 'authenticated', :L, 'select count(*)::text from public.mapa_talhoes', '0');
+select _tentar('mapa: visualizador LÊ', 'authenticated', :V, 'select versao::text from public.mapa_talhoes', '1');
+
 -- limite do histórico: 65 gravações → ficam 60
 do $$ declare i int; v bigint;
 begin
