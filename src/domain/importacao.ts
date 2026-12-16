@@ -238,6 +238,10 @@ export function importarSequencia(ds: Dataset, lidas: LinhaSequencia[], o: Opcoe
     restantes.forEach((x, i) => { x.sequencia = ordenadas.length + i + 1; });
     if (restantes.length) avisos.push(`${restantes.length} OS da campanha não estavam na tabela: mantidas, no fim da sequência.`);
   }
+  // ordem única: novas OS ganham número no fim; com "ordem da tabela", a campanha é reordenada entre os números dela
+  const ordemTabela = [...daCampanha].sort((a, b) => (a.sequencia ?? 1e9) - (b.sequencia ?? 1e9)).map((x) => x.id);
+  if (o.ordem !== 'manter' || !seqAntes.size) aplicarOrdemCampanha(alvo, campanhaId, ordemTabela);
+  else normalizarSequenciaGeral(alvo);
 
   if (aplicar) registrar(ds, { entidade: 'base', entidadeId: campanhaId, acao: 'importar', resumo: `Importação de sequência: ${acoes.length} linha(s), ${round(total, 2)} ha — ${criadas.fazendas} fazenda(s) e ${criadas.ordens} OS criadas, ${atualizadas} OS atualizada(s).` });
   return { acoes, erros, avisos, total, campanhaId, criadas, atualizadas };
@@ -499,17 +503,15 @@ export function resolverProdutosNovos(ds: Dataset, calda: Calda, classe: ClasseP
  * Devolve a posição anterior e a nova (ou null se nada mudou).
  */
 export function moverNaSequencia(ds: Dataset, campanhaId: string, osId: string, novaPosicao: number): { de: number; para: number } | null {
-  const lista = ds.ordens.filter((x) => x.campanhaId === campanhaId && x.status !== 'cancelada')
-    .sort((a, b) => (a.sequencia ?? 1e9) - (b.sequencia ?? 1e9) || a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true }));
+  normalizarSequenciaGeral(ds);
+  const lista = ordemExibicao(ordemMestra(ds)).filter((x) => x.campanhaId === campanhaId);
   const i = lista.findIndex((x) => x.id === osId);
   if (i < 0) return null;
   const para = Math.min(lista.length, Math.max(1, Math.round(novaPosicao)));
-  if (!Number.isFinite(para)) return null;
-  const [os] = lista.splice(i, 1);
-  lista.splice(para - 1, 0, os);
-  const mudou = lista.some((x, k) => x.sequencia !== k + 1);
-  lista.forEach((x, k) => { x.sequencia = k + 1; });
-  return mudou ? { de: i + 1, para } : null;
+  if (!Number.isFinite(para) || para === i + 1) return null;
+  const ids = lista.map((x) => x.id); ids.splice(i, 1); ids.splice(para - 1, 0, osId);
+  aplicarOrdemCampanha(ds, campanhaId, ids);
+  return { de: i + 1, para };
 }
 
 // ---------------- talhões da OS (editados na própria OS) ----------------
@@ -560,19 +562,23 @@ export function limparGeraisSemUso(ds: Dataset, fazendaId: string): number {
   return n;
 }
 
-// ---------------- sequência geral (todas as campanhas) ----------------
-/** OS ativas na ordem geral: quem já tem posição, pela posição; as sem posição vão para o fim (campanha mais antiga primeiro, depois a ordem da campanha). */
 /** Campanha concluída = tem OS e todas as que não foram canceladas estão concluídas. */
 export function campanhaConcluida(ds: Dataset, campanhaId: string): boolean {
   const os = ds.ordens.filter((o) => o.campanhaId === campanhaId && o.status !== 'cancelada');
   return os.length > 0 && os.every((o) => o.status === 'concluida');
 }
 
-/** OS da sequência "Todas": só das campanhas em andamento (campanha concluída sai; volta se ganhar OS nova). */
-export function listaGeral(ds: Dataset): OrdemServico[] {
+// ---------------- ordem única de aplicação ----------------
+// Uma só ordem para todas as campanhas, com número fixo (sequenciaGeral). A tela da campanha e "Todas em andamento"
+// mostram a mesma ordem e o mesmo número; filtros só escondem linhas. OS nova ganha o próximo número (no fim) e as
+// demais não mudam. Ao reordenar, renumera 1..N com as OS em aberto primeiro e as concluídas depois.
+// O campo `sequencia` de cada OS (posição dentro da campanha) acompanha essa ordem.
+const emAberto = (o: OrdemServico) => o.status !== 'concluida';
+
+/** Todas as OS (não canceladas) pelo número fixo; sem número: no fim, pela campanha e posição nela. */
+export function ordemMestra(ds: Dataset): OrdemServico[] {
   const ini = new Map(ds.campanhas.map((c) => [c.id, c.inicio ?? '']));
-  const fora = new Set(ds.campanhas.filter((c) => campanhaConcluida(ds, c.id)).map((c) => c.id));
-  return ds.ordens.filter((o) => o.status !== 'cancelada' && !fora.has(o.campanhaId)).sort((a, b) =>
+  return ds.ordens.filter((o) => o.status !== 'cancelada').sort((a, b) =>
     (a.sequenciaGeral ?? 1e9) - (b.sequenciaGeral ?? 1e9)
     || (ini.get(a.campanhaId) ?? '').localeCompare(ini.get(b.campanhaId) ?? '')
     || a.campanhaId.localeCompare(b.campanhaId)
@@ -580,21 +586,67 @@ export function listaGeral(ds: Dataset): OrdemServico[] {
     || a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true }));
 }
 
-/** Numera 1..N a ordem geral (só muda o que precisa): OS nova ganha a última posição. Chamado a cada gravação. */
-export function normalizarSequenciaGeral(ds: Dataset): void {
-  listaGeral(ds).forEach((o, k) => { if (o.sequenciaGeral !== k + 1) o.sequenciaGeral = k + 1; });
+/** Ordem de exibição: em aberto primeiro, concluídas depois (cada grupo pelo número). */
+export function ordemExibicao<T extends OrdemServico>(lista: T[]): T[] {
+  return [...lista.filter(emAberto), ...lista.filter((o) => !emAberto(o))];
 }
 
-/** Leva a OS para a posição informada na ordem geral e renumera. */
+/** "Todas em andamento": a ordem única, sem as campanhas já concluídas. */
+export function listaGeral(ds: Dataset): OrdemServico[] {
+  const fora = new Set(ds.campanhas.filter((c) => campanhaConcluida(ds, c.id)).map((c) => c.id));
+  return ordemExibicao(ordemMestra(ds).filter((o) => !fora.has(o.campanhaId)));
+}
+
+/** Posição dentro da campanha (`sequencia`) = ordem da campanha na ordem única. */
+function sincronizarCampanhas(ds: Dataset) {
+  const pos = new Map<string, number>();
+  for (const o of ordemExibicao(ordemMestra(ds))) { const k = (pos.get(o.campanhaId) ?? 0) + 1; pos.set(o.campanhaId, k); if (o.sequencia !== k) o.sequencia = k; }
+}
+
+function renumerar(ds: Dataset, lista: OrdemServico[]) {
+  ordemExibicao(lista).forEach((o, k) => { if (o.sequenciaGeral !== k + 1) o.sequenciaGeral = k + 1; });
+  sincronizarCampanhas(ds);
+}
+
+/** Chamado a cada gravação: só dá número a quem não tem (no fim); números repetidos são refeitos uma vez. */
+export function normalizarSequenciaGeral(ds: Dataset): void {
+  const m = ordemMestra(ds);
+  const nums = m.map((o) => o.sequenciaGeral).filter((n): n is number => n != null);
+  if (new Set(nums).size !== nums.length) { renumerar(ds, m); return; }
+  let max = Math.max(0, ...nums);
+  for (const o of m) if (o.sequenciaGeral == null) o.sequenciaGeral = ++max;
+  sincronizarCampanhas(ds);
+}
+
+/** Leva a OS para o número informado na ordem única e renumera (em aberto primeiro). */
 export function moverNaSequenciaGeral(ds: Dataset, osId: string, novaPosicao: number): { de: number; para: number } | null {
-  const lista = listaGeral(ds);
+  normalizarSequenciaGeral(ds);
+  const lista = ordemExibicao(ordemMestra(ds));
   const i = lista.findIndex((x) => x.id === osId);
-  if (i < 0) return null;
+  if (i < 0 || !Number.isFinite(novaPosicao)) return null;
+  const de = lista[i].sequenciaGeral ?? i + 1;
   const para = Math.min(lista.length, Math.max(1, Math.round(novaPosicao)));
-  if (!Number.isFinite(para)) return null;
   const [os] = lista.splice(i, 1);
   lista.splice(para - 1, 0, os);
-  const mudou = lista.some((x, k) => x.sequenciaGeral !== k + 1);
-  lista.forEach((x, k) => { x.sequenciaGeral = k + 1; });
-  return mudou ? { de: i + 1, para } : null;
+  const antes = new Map(lista.map((o) => [o.id, o.sequenciaGeral]));
+  renumerar(ds, lista);
+  return lista.some((o) => antes.get(o.id) !== o.sequenciaGeral) ? { de, para: os.sequenciaGeral ?? para } : null;
+}
+
+/** Reordena as OS de uma campanha entre os próprios números delas (as das outras campanhas não mudam). */
+export function aplicarOrdemCampanha(ds: Dataset, campanhaId: string, idsEmOrdem: string[]) {
+  normalizarSequenciaGeral(ds);
+  const daCamp = ordemMestra(ds).filter((o) => o.campanhaId === campanhaId);
+  const vagas = daCamp.map((o) => o.sequenciaGeral!).sort((a, b) => a - b);
+  const ordem = [...idsEmOrdem.map((id) => daCamp.find((o) => o.id === id)).filter((o): o is OrdemServico => !!o), ...daCamp.filter((o) => !idsEmOrdem.includes(o.id))];
+  ordem.forEach((o, k) => { o.sequenciaGeral = vagas[k]; });
+  sincronizarCampanhas(ds);
+}
+
+/** Coloca a OS na posição `pos` (1..N) dentro da campanha dela, sem mexer nas outras campanhas. */
+export function posicionarNaCampanha(ds: Dataset, osId: string, pos: number) {
+  const os = ds.ordens.find((o) => o.id === osId); if (!os) return;
+  const ids = ordemExibicao(ordemMestra(ds)).filter((o) => o.campanhaId === os.campanhaId && o.id !== osId).map((o) => o.id);
+  ids.splice(Math.min(ids.length, Math.max(0, Math.round(pos) - 1)), 0, osId);
+  aplicarOrdemCampanha(ds, os.campanhaId, ids);
 }

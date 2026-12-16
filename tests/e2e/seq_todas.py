@@ -1,4 +1,5 @@
-"""Sequência: opção "Todas as campanhas" com ordem própria; OS nova (de qualquer campanha) entra no fim; a ordem de cada campanha não muda."""
+"""Sequência: ordem ÚNICA (a mesma na campanha e em "Todas em andamento", com o mesmo número); OS nova entra no fim;
+filtros e campanha concluída não mudam os números; ao reordenar, em aberto primeiro."""
 import pathlib, re, sys
 from playwright.sync_api import sync_playwright
 URL = pathlib.Path('dist/index.html').resolve().as_uri() + '?modo=local'
@@ -30,8 +31,8 @@ with sync_playwright() as p:
     pg.fill('tr[data-os="o3"] [data-pos]', '1'); pg.press('tr[data-os="o3"] [data-pos]', 'Enter'); pg.wait_for_timeout(400)
     d = ds(); g = {o['id']: o.get('sequenciaGeral') for o in d['ordens']}; sq = {o['id']: o.get('sequencia') for o in d['ordens']}
     ok(f'mover em Todas: o3 vai para 1º ({ordem()}) e grava a ordem geral {g}', ordem() == ['o3', 'o1', 'o4', 'o2'] and g == {'o1': 2, 'o4': 3, 'o2': 4, 'o3': 1})
-    ok('a ordem dentro de cada campanha não muda', sq == {'o1': 1, 'o4': 2, 'o2': 1, 'o3': 2})
-    ok('auditoria marca "(todas as campanhas)"', any('todas as campanhas' in a['resumo'] for a in d['auditoria']))
+    ok(f'ordem única: a posição dentro de cada campanha acompanha a ordem geral ({sq})', sq == {'o1': 1, 'o4': 2, 'o3': 1, 'o2': 2})
+    ok('auditoria marca "(ordem única)"', any('ordem única' in a['resumo'] for a in d['auditoria']))
     # OS nova pela importação (colar tabela) na campanha Fungicida: entra no FIM da ordem geral
     pg.click('[data-acao="importar"]'); pg.wait_for_selector('.modal .imp-texto')
     pg.select_option('.modal [data-imp="campanha"]', 'c1')
@@ -41,7 +42,12 @@ with sync_playwright() as p:
     ok(f'OS nova da Fungicida entra no fim da ordem geral (5ª) e continua em Todas ({ordem()})', len(nova) == 1 and nova[0].get('sequenciaGeral') == 5 and ordem()[-1] == nova[0]['id'] and pg.locator('[data-k="campanha"]').input_value() == '*todas')
     ok('na campanha Fungicida ela entra no fim da campanha (3ª)', nova[0].get('sequencia') == 3)
     pg.select_option('[data-k="campanha"]', 'c2'); pg.wait_for_timeout(300)
-    ok(f'campanha Inseticida sozinha segue a ordem dela ({ordem()})', ordem() == ['o2', 'o3'])
+    nums_c = pg.evaluate("[...document.querySelectorAll('tr[data-os] [data-pos]')].map(i => i.value)")
+    ok(f'campanha Inseticida mostra a MESMA ordem e os MESMOS números de Todas ({ordem()} {nums_c})', ordem() == ['o3', 'o2'] and nums_c == ['1', '4'])
+    # filtro de período não muda ordem nem números
+    pg.fill('[data-k="conc-de"]', '2026-01-01'); pg.dispatch_event('[data-k="conc-de"]', 'change'); pg.wait_for_timeout(300)
+    ok('filtro "Concluídas de" não muda a ordem nem os números', ordem() == ['o3', 'o2'] and pg.evaluate("[...document.querySelectorAll('tr[data-os] [data-pos]')].map(i => i.value)") == ['1', '4'])
+    pg.click('[data-limpar-conc]'); pg.wait_for_timeout(200)
     pg.select_option('[data-k="campanha"]', '*todas'); pg.wait_for_timeout(200)
     pg.click('[data-acao="copiar"]'); pg.wait_for_timeout(300)
     # campanha concluída sai de "Todas" e vai para o grupo "Concluídas"; nome repetido ganha o início
@@ -55,7 +61,7 @@ with sync_playwright() as p:
     o = ordem()
     ok(f'Todas em andamento: sem as OS da campanha concluída ({o})', all(x in ('o2', 'o3', 'o9') for x in o) and len(o) == 3)
     nums = pg.evaluate("[...document.querySelectorAll('tr[data-os] [data-pos]')].map(i => i.value)")
-    ok(f'posições renumeradas a partir de 1 ({nums})', nums == ['1', '2', '3'])
+    ok(f'campanha concluída não muda os números das outras; OS nova ganha o próximo ({nums})', nums == ['1', '4', '6'])
     ok('campanha concluída fica no grupo "Concluídas" do seletor', pg.locator('[data-k="campanha"] optgroup[label="Concluídas"] option').all_inner_texts()[0] == 'Todas concluídas' and pg.locator('[data-k="campanha"] optgroup[label="Concluídas"] option').count() == 2 and 'Fungicida' in pg.locator('[data-k="campanha"] optgroup[label="Concluídas"] option').nth(1).inner_text())
     rot = pg.locator('[data-k="campanha"] option').all_inner_texts()
     ok(f'nomes repetidos ganham início e nº de OS ({rot})', any('Inseticida 26/27 · início 31/10/2026 · 2 OS' in r for r in rot) and any('Inseticida 26/27 · início 10/11/2026 · 1 OS' in r for r in rot))

@@ -1560,3 +1560,30 @@ test('adicionar observação: um voo por drone, de preferência sem texto; notas
   assert.ok(obs.some((o) => o.texto === 'Perdeu sinal'));
   assert.ok(ds.auditoria.some((a) => a.resumo.includes('Observação adicionada')));
 });
+
+import { normalizarSequenciaGeral, moverNaSequenciaGeral, listaGeral, ordemExibicao, ordemMestra, posicionarNaCampanha } from '../src/domain/importacao';
+test('sequência: ordem ÚNICA e fixa — campanha e "Todas" iguais; OS nova no fim; reordenar põe as em aberto primeiro', () => {
+  const ds = baseVazia();
+  ds.campanhas.push({ id: 'c1', nome: 'Fungicida', tipo: 'Fungicida', cultura: 'Cana', inicio: '2026-10-01', fim: '2026-12-31' }, { id: 'c2', nome: 'Inseticida', tipo: 'Inseticida', cultura: 'Cana', inicio: '2026-10-31', fim: '2026-12-31' });
+  const os = (id: string, c: string, seq: number, geral: number | undefined, status: 'aberta' | 'concluida' = 'aberta') =>
+    ({ id, numero: id, campanhaId: c, unidadeId: '', fazendaId: 'f', tipo: 'Pulverização', status, emissao: '2026-12-01', sequencia: seq, sequenciaGeral: geral, itens: [] } as never);
+  // como nos dados reais: a ordem da campanha (sequencia) e a geral (sequenciaGeral) divergiam; concluídas no meio
+  ds.ordens.push(os('A', 'c1', 1, 3, 'concluida'), os('B', 'c1', 2, 1), os('C', 'c1', 3, 4), os('D', 'c2', 1, 2), os('E', 'c1', 4, 5, 'concluida'));
+  normalizarSequenciaGeral(ds);
+  const geral = () => ordemExibicao(ordemMestra(ds)).map((o) => `${o.id}${o.sequenciaGeral}`).join(' ');
+  assert.equal(geral(), 'B1 D2 C4 A3 E5', 'vale a ordem geral; em aberto primeiro na exibição; números não mudam');
+  assert.deepEqual(ds.ordens.filter((o) => o.campanhaId === 'c1').sort((a, b) => a.sequencia! - b.sequencia!).map((o) => o.id), ['B', 'C', 'A', 'E'], 'a campanha passa a seguir a mesma ordem');
+  // OS nova (qualquer campanha) ganha o próximo número; nenhuma outra muda
+  ds.ordens.push(os('F', 'c2', 9, undefined));
+  normalizarSequenciaGeral(ds);
+  assert.equal(geral(), 'B1 D2 C4 F6 A3 E5');
+  // reordenar (F para 1º): renumera com as em aberto primeiro e as concluídas no fim
+  assert.deepEqual(moverNaSequenciaGeral(ds, 'F', 1), { de: 6, para: 1 });
+  assert.equal(geral(), 'F1 B2 D3 C4 A5 E6');
+  assert.deepEqual(listaGeral(ds).map((o) => o.id), ['F', 'B', 'D', 'C', 'A', 'E']);
+  // posição digitada na OS (dentro da campanha) não mexe nas outras campanhas
+  posicionarNaCampanha(ds, 'C', 1);
+  assert.equal(geral(), 'F1 C2 D3 B4 A5 E6', 'C troca de vaga só com a B (mesma campanha); D e F ficam onde estão');
+  // repetir a gravação não muda nada
+  const antes = geral(); normalizarSequenciaGeral(ds); assert.equal(geral(), antes);
+});

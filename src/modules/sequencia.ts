@@ -5,7 +5,7 @@
  */
 import { registrar } from '../domain/base';
 import { aplicacoes, aplicadoPorItem, areaPlanejadaOS, chaveItem, percentualExecutado, round } from '../domain/calc';
-import { EXEMPLO_SEQUENCIA, campanhaConcluida, importarSequencia, listaGeral, moverNaSequencia, moverNaSequenciaGeral, importarTalhoes, lerSequencia, lerTalhoes, numeroBR, type OpcoesImportacao } from '../domain/importacao';
+import { EXEMPLO_SEQUENCIA, campanhaConcluida, importarSequencia, listaGeral, moverNaSequenciaGeral, normalizarSequenciaGeral, ordemExibicao, ordemMestra, importarTalhoes, lerSequencia, lerTalhoes, numeroBR, type OpcoesImportacao } from '../domain/importacao';
 import type { Campanha, OrdemServico, TipoCampanha } from '../domain/types';
 import { novoId, PREFIXO } from '../data/repository';
 import { alterar, estado, nome, redesenhar } from '../state';
@@ -43,7 +43,16 @@ const CONCL = '*concluidas';
 const ehConcl = () => campanhaId === CONCL;
 const ehTodas = () => campanhaId === TODAS || ehConcl();
 // em "Todas", a posição vem da lista atual (fica certa mesmo antes da próxima gravação renumerar)
-const seqDe = (o: OrdemServico) => (campanhaId === TODAS ? (listaGeral(estado.ds).findIndex((x) => x.id === o.id) + 1 || undefined) : o.sequencia);
+/** Ordem única (mesma na campanha e em "Todas"): número fixo de cada OS, calculado sem gravar nada. */
+function ordemUnica(): { ids: string[]; num: Map<string, number> } {
+  const ds = estado.ds;
+  const copia = { ...ds, ordens: ds.ordens.map((o) => ({ ...o })) };
+  normalizarSequenciaGeral(copia);
+  const lista = ordemExibicao(ordemMestra(copia));
+  return { ids: lista.map((o) => o.id), num: new Map(lista.map((o) => [o.id, o.sequenciaGeral!])) };
+}
+let ORDEM = { ids: [] as string[], num: new Map<string, number>() };
+const seqDe = (o: OrdemServico) => ORDEM.num.get(o.id);
 /** Nome da campanha; com nome repetido, acrescenta o início para diferenciar. */
 function rotuloCampanha(id: string): string {
   const ds = estado.ds; const c = ds.campanhas.find((x) => x.id === id);
@@ -81,11 +90,13 @@ function linhasDaCampanha(cid: string): LinhaSeq[] {
   const ultimo = new Map<string, string>();
   for (const x of [...ds.operacoes, ...(ds.lancamentos ?? [])]) if (x.itens.some((i) => i.areaHa > 0) && (ultimo.get(x.osId) ?? '') < x.data) ultimo.set(x.osId, x.data);
   const camps = ds.campanhas;
-  const lista = cid === TODAS ? listaGeral(ds) : cid === CONCL
+  ORDEM = ordemUnica();
+  const posU = new Map(ORDEM.ids.map((id, k) => [id, k]));
+  const naOrdem = (os: OrdemServico[]) => [...os].sort((a, b) => (posU.get(a.id) ?? 1e9) - (posU.get(b.id) ?? 1e9));
+  const lista = cid === TODAS ? naOrdem(listaGeral(ds)) : cid === CONCL
     ? ds.ordens.filter((o) => o.status !== 'cancelada' && campanhaConcluida(ds, o.campanhaId))
       .sort((a, b) => { const ca = camps.find((c) => c.id === a.campanhaId), cb = camps.find((c) => c.id === b.campanhaId); return (ca?.inicio ?? '').localeCompare(cb?.inicio ?? '') || (ca?.nome ?? '').localeCompare(cb?.nome ?? '', 'pt-BR') || a.campanhaId.localeCompare(b.campanhaId) || (a.sequencia ?? 1e9) - (b.sequencia ?? 1e9); })
-    : ds.ordens.filter((o) => o.campanhaId === cid && o.status !== 'cancelada')
-    .sort((a, b) => (a.sequencia ?? 1e9) - (b.sequencia ?? 1e9) || a.numero.localeCompare(b.numero, 'pt-BR', { numeric: true }));
+    : naOrdem(ds.ordens.filter((o) => o.campanhaId === cid && o.status !== 'cancelada'));
   return lista.map((os) => {
       const plan = areaPlanejadaOS(os);
       const a = os.itens.reduce((s, i) => s + (apl.get(chaveItem(os.id, i.talhaoId)) ?? 0), 0);
@@ -150,21 +161,24 @@ async function aoClicar(e: Event, host: HTMLElement) {
   if (acao === 'subir' || acao === 'descer') mover(b.dataset.id!, acao === 'subir' ? -1 : 1);
 }
 
+/** Setas: troca de lugar com a OS vizinha desta lista (na campanha, a vizinha da mesma campanha). */
 function mover(osId: string, delta: number) {
-  const o = estado.ds.ordens.find((x) => x.id === osId);
-  const atual = (o && seqDe(o)) ?? 0;
-  moverPara(osId, atual + delta);
+  const ls = linhasDaCampanha(campanhaId);
+  const i = ls.findIndex((l) => l.os.id === osId);
+  const viz = ls[i + delta];
+  if (i < 0 || !viz) return;
+  const n = seqDe(viz.os); if (n) moverPara(osId, n);
 }
 
 /** Leva a OS para a posição informada e renumera a campanha (com auditoria). */
 function moverPara(osId: string, posicao: number) {
   if (ehConcl()) { toast('Em "Todas concluídas" a ordem não muda. Escolha a campanha para reordenar.', 'erro'); redesenhar(); return; }
-  let r: ReturnType<typeof moverNaSequencia> = null;
+  let r: ReturnType<typeof moverNaSequenciaGeral> = null;
   const erro = alterar((ds) => {
-    r = ehTodas() ? moverNaSequenciaGeral(ds, osId, posicao) : moverNaSequencia(ds, campanhaId, osId, posicao);
+    r = moverNaSequenciaGeral(ds, osId, posicao);
     if (!r) return null;
     const o = ds.ordens.find((x) => x.id === osId)!;
-    registrar(ds, { entidade: 'ordem', entidadeId: osId, acao: 'reordenar', resumo: `${o.numero} · ${nome.fazenda(o.fazendaId)}: posição ${r.de} → ${r.para}${ehTodas() ? ' (todas as campanhas)' : ''}` });
+    registrar(ds, { entidade: 'ordem', entidadeId: osId, acao: 'reordenar', resumo: `${o.numero} · ${nome.fazenda(o.fazendaId)}: posição ${r.de} → ${r.para} (ordem única)` });
     return null;
   });
   if (erro) toast(erro, 'erro'); else redesenhar();
@@ -237,7 +251,7 @@ function desenhar(host: HTMLElement) {
     </div>
     ${!camp ? aviso('info', 'Nenhuma campanha cadastrada. Use <b>Importar sequência</b> para colar a tabela do Excel — a campanha, as fazendas e as OS são criadas automaticamente.') : `
     <section class="seq-topo">
-      <div class="seq-tit"><small>Sequência de aplicação</small><h2>${esc(camp.nome)}</h2><p>${ehConcl() ? `${esc(camp.tipo)} · consulta (ordem de cada campanha)` : ehTodas() ? `${esc(camp.tipo)} · ordem geral (OS nova entra no fim)` : `${esc(camp.tipo)} · prazo ${esc(fmtData(camp.fim))}`} · gerado em ${esc(fmtData(hojeISO()))}</p></div>
+      <div class="seq-tit"><small>Sequência de aplicação</small><h2>${esc(camp.nome)}</h2><p>${ehConcl() ? `${esc(camp.tipo)} · consulta (ordem de cada campanha)` : ehTodas() ? `${esc(camp.tipo)} · ordem única (OS nova entra no fim)` : `${esc(camp.tipo)} · prazo ${esc(fmtData(camp.fim))} · ordem única`} · gerado em ${esc(fmtData(hojeISO()))}</p></div>
       <div class="seq-nums">
         <div><span>Programado</span><b>${esc(fmtHa(T.plan, 2))}</b></div>
         <div><span>Aplicado</span><b class="txt-ok">${esc(fmtHa(T.apl, 2))}</b></div>
@@ -280,7 +294,7 @@ function desenharTabela(host: HTMLElement) {
     const geral = l.os.itens.some((i) => ds.talhoes.find((x) => x.id === i.talhaoId)?.geral);
     const pctBar = Math.max(0, Math.min(100, l.pct ?? 0));
     return `<tr class="${prox ? 'seq-proxima' : ''} seq-${l.grupo}" data-os="${esc(l.os.id)}" data-seq="${seqDe(l.os) ?? 0}">
-      <td class="seq-pos-cel"><span class="seq-alca" data-arrastar title="Arrastar para mudar a ordem" aria-hidden="true">⠿</span><input class="seq-pos" type="number" min="1" max="${linhas.length}" inputmode="numeric" value="${seqDe(l.os) ?? ''}" data-pos="${esc(l.os.id)}" aria-label="Posição de ${esc(f?.nome ?? '')} na sequência" title="Digite a nova posição e tecle Enter"><span class="seq-setas"><button class="btn-icone" data-acao="subir" data-id="${esc(l.os.id)}" aria-label="Subir" title="Subir na sequência">▲</button><button class="btn-icone" data-acao="descer" data-id="${esc(l.os.id)}" aria-label="Descer" title="Descer na sequência">▼</button></span></td>
+      <td class="seq-pos-cel"><span class="seq-alca" data-arrastar title="Arrastar para mudar a ordem" aria-hidden="true">⠿</span><input class="seq-pos" type="number" min="1" max="${ORDEM.ids.length}" inputmode="numeric" value="${seqDe(l.os) ?? ''}" data-pos="${esc(l.os.id)}" aria-label="Posição de ${esc(f?.nome ?? '')} na sequência" title="Digite a nova posição e tecle Enter"><span class="seq-setas"><button class="btn-icone" data-acao="subir" data-id="${esc(l.os.id)}" aria-label="Subir" title="Subir na sequência">▲</button><button class="btn-icone" data-acao="descer" data-id="${esc(l.os.id)}" aria-label="Descer" title="Descer na sequência">▼</button></span></td>
       <td class="m-oculta">${esc(f?.codigo ?? '')}</td>
       <td><b>${esc(f?.nome ?? '—')}</b>${prox ? ' <span class="selo selo-ok">Próxima</span>' : ''}<small class="bloco">${ehTodas() ? `<b class="seq-camp">${esc(ds.campanhas.find((c) => c.id === l.os.campanhaId)?.nome ?? '—')}</b> · ` : ''}${l.os.emissao ? `<span class="seq-saiu">saiu ${esc(fmtData(l.os.emissao))}</span> · ` : ''}${l.concluidaEm ? `<span class="seq-saiu">concluída ${esc(fmtData(l.concluidaEm))}</span> · ` : ''}OS ${esc(l.os.numero)}${l.os.titulo ? ` · ${esc(l.os.titulo)}` : ''}${geral ? ' · talhão geral' : ` · ${l.os.itens.length} talhão(ões)`}</small></td>
       <td class="dir">${esc(fmtNum(l.plan, 2))}</td>

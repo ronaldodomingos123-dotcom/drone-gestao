@@ -2,6 +2,7 @@
  * Edição dos cadastros (Fase 2): criar, editar, excluir ou inativar — sempre com auditoria.
  * Exclusão só é permitida quando o registro não é usado em nenhum outro lugar; caso contrário, inativar.
  */
+import { posicionarNaCampanha } from '../domain/importacao';
 import { normalizar, referencias, registrar, resolverUnidade } from '../domain/base';
 import type { Calda, ClasseProduto, Dataset, EntidadeAuditada, FuncaoColaborador, StatusAeronave, TipoCampanha, UnidadeDose } from '../domain/types';
 import { novoId } from '../data/repository';
@@ -476,6 +477,7 @@ export function editarOS(id?: string, campanhaId?: string) {
     },
     aoSalvar: (v, ex) => {
       const x = ex as { talhoes: LinhaTalhaoOS[]; calda: Calda };
+      const repos: { v: { id: string; pos: number } | null } = { v: null };
       const e = gravar((d) => d.ordens, 'ordem', id, (a) => {
         const fazendaId = temOps && a ? a.fazendaId : s(v.fazendaId);
         return {
@@ -492,11 +494,14 @@ export function editarOS(id?: string, campanhaId?: string) {
           for (const op of d.operacoes) if (op.osId === y.id) op.campanhaId = y.campanhaId;
           for (const l of d.lancamentos ?? []) if (l.osId === y.id) l.campanhaId = y.campanhaId;
         }
+        if (y.sequencia != null && (!o || o.sequencia !== y.sequencia || o.campanhaId !== y.campanhaId)) repos.v = { id: y.id, pos: y.sequencia };
         const t = gravarTalhoesOS(d, y.fazendaId, x.talhoes, novoId);
         if (t.erros.length) return t.erros[0];
         y.itens = t.itens;
         return criarNovos(d, y.calda!, d.campanhas.find((c) => c.id === y.campanhaId)?.tipo);
       });
+      // posição digitada na OS = posição dentro da campanha, na ordem única (as outras campanhas não mudam)
+      if (!e && repos.v) { const rp = repos.v; alterar((d) => { posicionarNaCampanha(d, rp.id, rp.pos); return null; }); }
       if (!e) {
         // talhão GERAL que deixou de ser usado é removido (fazenda passou a ter talhões reais)
         const fzId = estado.ds.ordens.find((q) => q.numero === s(v.numero) && q.campanhaId === s(v.campanhaId))?.fazendaId ?? s(v.fazendaId);
