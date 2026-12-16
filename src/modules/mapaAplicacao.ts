@@ -16,8 +16,8 @@ import { icone } from '../ui/icons';
 import { toCanvas } from 'html-to-image';
 
 const K = `${PREFIXO}mapa-filtro`;
-interface Pref { campanhaId: string; zona: string; sat: boolean; sit: boolean; rv: boolean; nomes: boolean; de: string; ate: string; prod: string }
-const PADRAO: Pref = { campanhaId: '', zona: '', sat: true, sit: true, rv: true, nomes: true, de: '', ate: '', prod: '' };
+interface Pref { campanhaId: string; zona: string; sat: boolean; sit: boolean; rv: boolean; nomes: boolean; de: string; ate: string; prod: string; foco: boolean; rvTodas: boolean }
+const PADRAO: Pref = { campanhaId: '', zona: '', sat: true, sit: true, rv: true, nomes: true, de: '', ate: '', prod: '', foco: true, rvTodas: false };
 const lerPref = (): Pref => { try { return { ...PADRAO, ...JSON.parse(localStorage.getItem(K) ?? '{}') }; } catch { return { ...PADRAO }; } };
 const salvarPref = (p: Pref) => { try { localStorage.setItem(K, JSON.stringify(p)); } catch { /* opcional */ } };
 const corSit = (s: SituacaoTalhao) => SITUACOES.find((x) => x.id === s)!.cor;
@@ -100,7 +100,10 @@ function desenharTela(raiz: HTMLElement) {
           <label class="mapa-chk"><input type="checkbox" data-mc="sat" ${pref.sat ? 'checked' : ''}> Satélite (Esri)</label>
           <label class="mapa-chk"><input type="checkbox" data-mc="sit" ${pref.sit ? 'checked' : ''}> Situação da aplicação</label>
           <label class="mapa-chk"><input type="checkbox" data-mc="rv" ${pref.rv ? 'checked' : ''}> Restrição de voo</label>
-          <label class="mapa-chk"><input type="checkbox" data-mc="nomes" ${pref.nomes ? 'checked' : ''}> Nomes das fazendas</label></section>
+          <label class="mapa-chk mapa-chk-sub"><input type="checkbox" data-mc="rvTodas" ${pref.rvTodas ? 'checked' : ''} ${pref.rv ? '' : 'disabled'}> em todas as fazendas (senão, só nas pintadas)</label>
+          <label class="mapa-chk"><input type="checkbox" data-mc="nomes" ${pref.nomes ? 'checked' : ''}> Nomes das fazendas</label>
+          <label class="mapa-chk"><input type="checkbox" data-mc="foco" ${pref.foco ? 'checked' : ''}> Aproximar nos talhões pintados</label>
+          <p class="nota">Com talhões pintados, os demais ficam apagados e só aparecem os nomes das fazendas pintadas.</p></section>
         <section class="cartao"><h3>${prodSel ? 'Produto filtrado' : `Produtos ${periodo ? 'usados no período' : 'usados na campanha'}`}</h3>
           ${usados.length ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Produto</th><th class="dir">Dose</th><th class="dir">Usado</th></tr></thead><tbody>${usados.map((p) => `<tr class="mapa-prod-lin${p.produtoId === pref.prod ? ' sel' : ''}" data-mprod="${p.produtoId === pref.prod ? '' : esc(p.produtoId)}" title="${p.produtoId === pref.prod ? 'Clique para voltar a todos os produtos' : 'Clique para ver no mapa onde este produto foi aplicado'}"><td><b>${esc(p.nome)}</b>${p.codigo || p.classe ? `<small class="mapa-sub">${esc([p.codigo, p.classe].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="dir">${p.dose === null ? '—' : `${esc(fmtNum(p.dose, 3))} ${esc(p.unidadeDose)}`}</td><td class="dir">${esc(n2(p.quantidade))} ${esc(p.unidade)}<small class="mapa-sub">em ${esc(n2(p.areaHa))} ha</small></td></tr>`).join('')}</tbody></table><p class="nota">Dose = a usada nas aplicações (média por área). Usado = dose × área aplicada${zonaSel ? ' nesta fazenda' : ''}${periodo ? ' no período' : ' na campanha'}.${naoUsados ? ` ${naoUsados} produto(s) da calda sem uso ${periodo ? 'no período' : 'ainda'} não aparecem.` : ''}${prodSel ? '' : ' <span data-sem-exportar>Clique num produto para ver no mapa onde ele foi aplicado.</span>'}</p>` : `<p class="nota">${sc.produtos.length ? `Nenhum produto usado ${periodo ? 'no período' : 'ainda nesta campanha'}.` : 'Nenhum produto na calda desta campanha.'}</p>`}</section>
         <section class="cartao"><h3>Por fazenda</h3>${porFz.size ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Fazenda</th><th class="dir">Aplicado / prog.</th><th class="dir">%</th></tr></thead><tbody>${[...porFz.values()].sort((a, b) => a.z.localeCompare(b.z, 'pt-BR', { numeric: true })).map((f) => `<tr><td><b>${esc(f.z)}</b> ${esc(f.nome)}</td><td class="dir">${esc(n2(f.apl))} / ${esc(n2(f.prog))}</td><td class="dir">${f.prog > 0 ? `${esc(fmtNum((f.apl / f.prog) * 100, 0))}%` : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="nota">Nenhuma OS desta campanha nas fazendas mostradas.</p>'}</section>
@@ -122,14 +125,23 @@ function desenharMapa(raiz: HTMLElement, visiveis: TalhaoBase[], infoDe: (t: Tal
   // a vista vem antes das camadas (o desenho em canvas precisa do mapa já posicionado)
   let la0 = 90, la1 = -90, lo0 = 180, lo1 = -180;
   for (const t of visiveis) for (const [la, lo] of t.p) { if (la < la0) la0 = la; if (la > la1) la1 = la; if (lo < lo0) lo0 = lo; if (lo > lo1) lo1 = lo; }
-  if (visiveis.length) mapa.fitBounds([[la0, lo0], [la1, lo1]], { padding: [16, 16] }); else mapa.setView([-22.9, -49.9], 11);
+  // foco: talhões pintados (situação na campanha/produto/período); os demais viram fundo de referência
+  const pintado = (t: TalhaoBase) => { const s = infoDe(t)?.situacao ?? 'fora'; return pref.sit && s !== 'fora'; };
+  const foco = visiveis.filter(pintado);
+  const zonasFoco = new Set(foco.map((t) => t.z));
+  const comFoco = foco.length > 0;
+  if (comFoco && pref.foco && !(pref.zona && pref.zona !== '*camp')) {
+    la0 = 90; la1 = -90; lo0 = 180; lo1 = -180;
+    for (const t of foco) for (const [la, lo] of t.p) { if (la < la0) la0 = la; if (la > la1) la1 = la; if (lo < lo0) lo0 = lo; if (lo > lo1) lo1 = lo; }
+  }
+  if (visiveis.length) mapa.fitBounds([[la0, lo0], [la1, lo1]], { padding: [24, 24] }); else mapa.setView([-22.9, -49.9], 11);
   const cv = L.canvas({ padding: 0.5, tolerance: 3 });
   const grupo: L.Polygon[] = [];
   const restr = L.layerGroup().addTo(mapa);
   const fz = estado.ds.fazendas;
   for (const t of visiveis) {
     const i = infoDe(t); const s = i?.situacao ?? 'fora'; const pinta = pref.sit && s !== 'fora';
-    const pl = L.polygon(t.p, { renderer: cv, color: '#ffffff', weight: pinta ? 0.8 : 1, opacity: 0.95, fillColor: pinta ? corSit(s) : '#000', fillOpacity: pinta ? 0.6 : 0.001 });
+    const pl = L.polygon(t.p, { renderer: cv, color: '#ffffff', weight: pinta ? 0.9 : comFoco ? 0.5 : 1, opacity: pinta || !comFoco ? 0.95 : 0.28, fillColor: pinta ? corSit(s) : '#000', fillOpacity: pinta ? 0.6 : 0.001 });
     pl.bindTooltip(() => {
       const f = fz.find((x) => chaveMapa(x.codigo, '0').split('|')[0] === t.z);
       const st = SITUACOES.find((x) => x.id === s)!;
@@ -143,14 +155,16 @@ function desenharMapa(raiz: HTMLElement, visiveis: TalhaoBase[], infoDe: (t: Tal
         ${t.rv ? '<span class="restr">Restrição de voo no mapa</span>' : ''}`;
     }, { className: 'mapa-tip-l', sticky: true, direction: 'top', offset: [0, -8] });
     pl.addTo(mapa); grupo.push(pl);
-    if (pref.rv && t.rv) L.polygon(t.p, { renderer: cv, color: '#ff3b30', weight: 1.6, dashArray: '3 3', fill: false, interactive: false }).addTo(restr);
+    if (pref.rv && t.rv && (pref.rvTodas || !comFoco || zonasFoco.has(t.z))) L.polygon(t.p, { renderer: cv, color: '#ff3b30', weight: comFoco && !pref.rvTodas ? 1.2 : 1.6, opacity: comFoco && !pref.rvTodas ? 0.75 : 1, dashArray: '3 3', fill: false, interactive: false }).addTo(restr);
   }
   // nomes das fazendas: com uma fazenda escolhida ou com zoom de perto (senão embolam)
   const nomes = L.layerGroup().addTo(mapa);
   const desenharNomes = () => {
     nomes.clearLayers();
-    if (!pref.nomes || !mapa || (!(pref.zona && pref.zona !== '*camp') && mapa.getZoom() < 12.5)) return;
-    const porZ = new Map<string, TalhaoBase[]>(); for (const t of visiveis) (porZ.get(t.z) ?? porZ.set(t.z, []).get(t.z)!).push(t);
+    // com talhões pintados: só os nomes dessas fazendas (sempre, se forem poucas); sem: todas, de perto
+    const poucas = comFoco && zonasFoco.size <= 25;
+    if (!pref.nomes || !mapa || (!(pref.zona && pref.zona !== '*camp') && !poucas && mapa.getZoom() < 12.5)) return;
+    const porZ = new Map<string, TalhaoBase[]>(); for (const t of comFoco ? visiveis.filter((x) => zonasFoco.has(x.z)) : visiveis) (porZ.get(t.z) ?? porZ.set(t.z, []).get(t.z)!).push(t);
     for (const [z, ts] of porZ) {
       let la = 0, lo = 0, n = 0; for (const t of ts) for (const p of t.p) { la += p[0]; lo += p[1]; n++; }
       L.tooltip({ permanent: true, direction: 'center', className: 'mapa-nome-l' }).setLatLng([la / n, lo / n]).setContent(`${esc(z)} · ${esc(ts[0].n.replace(/^(Fazenda|S[íi]tio) /i, ''))}`).addTo(nomes);

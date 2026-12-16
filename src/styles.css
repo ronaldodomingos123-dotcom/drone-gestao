@@ -1285,3 +1285,5 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 .mapa-prod-lin.sel td{background:rgba(34,163,90,.16)}
 .mapa-prod-nota{margin:2px 0 8px}
 .btn-link{background:none;border:0;padding:0;color:var(--primaria,#1a7f4b);text-decoration:underline;cursor:pointer;font:inherit}
+
+.mapa-chk-sub{padding-left:22px;font-size:.86em;color:var(--texto-2,#5b6576)}
