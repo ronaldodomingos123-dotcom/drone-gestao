@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Mapa: imagem em alta resolução e Salvar PDF (v1.13.2)
+
+- **Salvar imagem** redesenha o mapa fora da tela, maior e em dobro de resolução (linhas nítidas, satélite um nível mais detalhado), espera o satélite carregar e acrescenta escala gráfica; mostra a mesma região da tela. Novo **Salvar PDF**: página A4 deitada com o mapa e a coluna lateral (montado no motor de exportação, carregado só ao usar). Teste: `tests/e2e/mapa_aplicacao.py` (28).
+
 ## Mapa: foco nos talhões pintados (v1.13.1)
 
 - Com talhões pintados (campanha, produto, período), o mapa abre aproximado neles (opção "Aproximar nos talhões pintados"), os demais talhões ficam com contorno apagado, só aparecem os nomes das fazendas pintadas e a restrição de voo só nelas (opção "em todas as fazendas" para o mapa inteiro). Teste: `tests/e2e/mapa_aplicacao.py` (27).
