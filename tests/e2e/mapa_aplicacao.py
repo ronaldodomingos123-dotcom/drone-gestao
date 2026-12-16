@@ -15,6 +15,10 @@ zs = sorted({t['z'] for t in T}, key=lambda z: -sum(1 for t in T if t['z'] == z)
 ZON = {z: next(t['n'] for t in T if t['z'] == z) or f'Fazenda {z}' for z in zs}
 tal = [{'z': t['z'], 't': t['t'], 'a': t['a']} for t in T if t['z'] in ZON]
 res = []
+def pg_a4(arq):
+    import pypdf; r = pypdf.PdfReader(arq); p = r.pages[0]; mb = [round(float(x)) for x in p.mediabox]
+    ims = [v.get_object() for v in p['/Resources']['/XObject'].values()]
+    return len(r.pages) == 1 and mb == [0, 0, 842, 595] and any(i.get('/Filter') == '/DCTDecode' and i.get('/Width', 0) >= 3500 for i in ims)
 def ok(n, c): res.append(('PASSOU' if c else 'FALHOU', n)); return c
 with sync_playwright() as p:
     b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 1440, 'height': 950}, accept_downloads=True); pg = ctx.new_page()
@@ -61,8 +65,13 @@ with sync_playwright() as p:
     # reabrir: o mapa vem do aparelho, sem importar de novo
     pg.goto('about:blank'); pg.goto(URL + '#/mapa'); pg.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000)
     ok('reabrindo, o mapa vem do aparelho', 'Atualizar mapa (KML)' in pg.inner_text('body'))
-    with pg.expect_download(timeout=60000) as dl: pg.click('[data-mapa-img]')
-    dl.value.save_as(f'{SAIDA}/app-imagem.png'); ok('Salvar imagem gera PNG', open(f'{SAIDA}/app-imagem.png', 'rb').read(4) == b'\x89PNG')
+    with pg.expect_download(timeout=90000) as dl: pg.click('[data-mapa-img="png"]')
+    dl.value.save_as(f'{SAIDA}/app-imagem.png'); png = open(f'{SAIDA}/app-imagem.png', 'rb').read()
+    import struct; lw, lh = struct.unpack('>II', png[16:24])
+    ok(f'Salvar imagem gera PNG em alta resolução ({lw}×{lh})', png[:4] == b'\x89PNG' and lw >= 3500 and lh >= 1900)
+    with pg.expect_download(timeout=90000) as dl: pg.click('[data-mapa-img="pdf"]')
+    dl.value.save_as(f'{SAIDA}/app-mapa.pdf'); pdf = open(f'{SAIDA}/app-mapa.pdf', 'rb').read()
+    ok(f'Salvar PDF gera PDF A4 deitado com a imagem ({len(pdf)//1024} KB)', pdf[:5] == b'%PDF-' and pg_a4(f'{SAIDA}/app-mapa.pdf') and dl.value.suggested_filename.endswith('.pdf'))
     # 2ª aplicação na mesma campanha: o período separa uma passada da outra
     z = zs[1]
     pg.evaluate("""(z) => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k));

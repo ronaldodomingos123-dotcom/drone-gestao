@@ -14,6 +14,7 @@ import { aviso, cabecalhoPagina } from '../ui/components';
 import { abrirModal, esc, fmtData, fmtNum, hojeISO, toast } from '../ui/dom';
 import { icone } from '../ui/icons';
 import { toCanvas } from 'html-to-image';
+import { carregarMotor } from '../ui/motores';
 
 const K = `${PREFIXO}mapa-filtro`;
 interface Pref { campanhaId: string; zona: string; sat: boolean; sit: boolean; rv: boolean; nomes: boolean; de: string; ate: string; prod: string; foco: boolean; rvTodas: boolean }
@@ -26,6 +27,30 @@ const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery
 const FONTE_ESRI = 'Imagens © Esri — Esri, Maxar, Earthstar Geographics e comunidade GIS';
 
 let mapa: L.Map | null = null;
+interface CtxDesenho { visiveis: TalhaoBase[]; infoDe: (t: TalhaoBase) => InfoTalhao | undefined; pref: Pref; comFoco: boolean; zonasFoco: Set<string> }
+let ctxDesenho: CtxDesenho | null = null;
+
+/** Polígonos (situação) e restrição de voo num mapa; `tip` liga o quadro do talhão (só na tela). */
+function camadasTalhoes(m: L.Map, cv: L.Renderer, c: CtxDesenho, tip?: (t: TalhaoBase, pl: L.Polygon, s: SituacaoTalhao) => void) {
+  const { visiveis, infoDe, pref, comFoco, zonasFoco } = c;
+  const restr = L.layerGroup().addTo(m);
+  for (const t of visiveis) {
+    const i = infoDe(t); const s = i?.situacao ?? 'fora'; const pinta = pref.sit && s !== 'fora';
+    const pl = L.polygon(t.p, { renderer: cv, color: '#ffffff', weight: pinta ? 0.9 : comFoco ? 0.5 : 1, opacity: pinta || !comFoco ? 0.95 : 0.28, fillColor: pinta ? corSit(s) : '#000', fillOpacity: pinta ? 0.6 : 0.001, interactive: !!tip });
+    tip?.(t, pl, s);
+    pl.addTo(m);
+    if (pref.rv && t.rv && (pref.rvTodas || !comFoco || zonasFoco.has(t.z))) L.polygon(t.p, { renderer: cv, color: '#ff3b30', weight: comFoco && !pref.rvTodas ? 1.2 : 1.6, opacity: comFoco && !pref.rvTodas ? 0.75 : 1, dashArray: '3 3', fill: false, interactive: false }).addTo(restr);
+  }
+}
+
+/** Nomes das fazendas a mostrar (centro dos talhões): com talhões pintados, só essas; sem, todas de perto. */
+function nomesFazendas(c: CtxDesenho, zoom: number): { txt: string; ll: [number, number] }[] {
+  const { visiveis, pref, comFoco, zonasFoco } = c;
+  const poucas = comFoco && zonasFoco.size <= 25;
+  if (!pref.nomes || (!(pref.zona && pref.zona !== '*camp') && !poucas && zoom < 12.5)) return [];
+  const porZ = new Map<string, TalhaoBase[]>(); for (const t of comFoco ? visiveis.filter((x) => zonasFoco.has(x.z)) : visiveis) (porZ.get(t.z) ?? porZ.set(t.z, []).get(t.z)!).push(t);
+  return [...porZ].map(([z, ts]) => { let la = 0, lo = 0, n = 0; for (const t of ts) for (const p of t.p) { la += p[0]; lo += p[1]; n++; } return { txt: `${z} · ${ts[0].n.replace(/^(Fazenda|S[íi]tio) /i, '')}`, ll: [la / n, lo / n] as [number, number] }; });
+}
 let base: MapaBase | null = null;
 let avisoBase = '';
 
@@ -78,7 +103,7 @@ function desenharTela(raiz: HTMLElement) {
   const camp = ds.campanhas.find((c) => c.id === pref.campanhaId);
   const usados = sc.produtos.filter((p) => p.quantidade > 0.0005); const naoUsados = sc.produtos.length - usados.length;
   const zonaSel = pref.zona && pref.zona !== '*camp' ? zonas.get(pref.zona) : null;
-  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-mapa-imp>${icone('rota', 15)} ${base ? 'Atualizar mapa (KML)' : 'Importar mapa (KML)'}</button>` : ''}<button type="button" class="btn btn-sec" data-mapa-img ${todos.length ? '' : 'disabled'}>${icone('camadas', 15)} Salvar imagem</button>`;
+  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-mapa-imp>${icone('rota', 15)} ${base ? 'Atualizar mapa (KML)' : 'Importar mapa (KML)'}</button>` : ''}<button type="button" class="btn btn-sec" data-mapa-img="png" ${todos.length ? '' : 'disabled'}>${icone('camadas', 15)} Salvar imagem</button><button type="button" class="btn btn-sec" data-mapa-img="pdf" ${todos.length ? '' : 'disabled'}>${icone('relatorio', 15)} Salvar PDF</button>`;
   raiz.innerHTML = `${cabecalhoPagina('Mapa de aplicação', 'Talhões de todas as fazendas sobre o satélite, pintados pela situação na campanha', acoes)}
     ${avisoBase ? aviso('atencao', esc(avisoBase)) : ''}
     ${!todos.length ? aviso('info', ehGestor() ? 'Ainda não há mapa de talhões. Clique em <b>Importar mapa (KML)</b> e escolha o mapa da safra (ex.: Mapa_2026.kml). Ele fica guardado à parte, na nuvem, só para quem tem acesso.' : 'Ainda não há mapa de talhões. Peça ao Gestor para importar o KML do mapa da safra.') : `
@@ -136,12 +161,10 @@ function desenharMapa(raiz: HTMLElement, visiveis: TalhaoBase[], infoDe: (t: Tal
   }
   if (visiveis.length) mapa.fitBounds([[la0, lo0], [la1, lo1]], { padding: [24, 24] }); else mapa.setView([-22.9, -49.9], 11);
   const cv = L.canvas({ padding: 0.5, tolerance: 3 });
-  const grupo: L.Polygon[] = [];
-  const restr = L.layerGroup().addTo(mapa);
   const fz = estado.ds.fazendas;
-  for (const t of visiveis) {
-    const i = infoDe(t); const s = i?.situacao ?? 'fora'; const pinta = pref.sit && s !== 'fora';
-    const pl = L.polygon(t.p, { renderer: cv, color: '#ffffff', weight: pinta ? 0.9 : comFoco ? 0.5 : 1, opacity: pinta || !comFoco ? 0.95 : 0.28, fillColor: pinta ? corSit(s) : '#000', fillOpacity: pinta ? 0.6 : 0.001 });
+  ctxDesenho = { visiveis, infoDe, pref, comFoco, zonasFoco };
+  camadasTalhoes(mapa, cv, ctxDesenho, (t, pl, s) => {
+    const i = infoDe(t);
     pl.bindTooltip(() => {
       const f = fz.find((x) => chaveMapa(x.codigo, '0').split('|')[0] === t.z);
       const st = SITUACOES.find((x) => x.id === s)!;
@@ -154,21 +177,13 @@ function desenharMapa(raiz: HTMLElement, visiveis: TalhaoBase[], infoDe: (t: Tal
         <span class="mut">Área plantada ${t.a !== null ? `${esc(n2(t.a))} ha` : '—'}${t.e ? ` · estágio ${esc(t.e)}` : ''}${t.c ? ` · último corte ${esc(t.c)}` : ''}${t.v ? ` · ${esc(t.v)}` : ''}</span>
         ${t.rv ? '<span class="restr">Restrição de voo no mapa</span>' : ''}`;
     }, { className: 'mapa-tip-l', sticky: true, direction: 'top', offset: [0, -8] });
-    pl.addTo(mapa); grupo.push(pl);
-    if (pref.rv && t.rv && (pref.rvTodas || !comFoco || zonasFoco.has(t.z))) L.polygon(t.p, { renderer: cv, color: '#ff3b30', weight: comFoco && !pref.rvTodas ? 1.2 : 1.6, opacity: comFoco && !pref.rvTodas ? 0.75 : 1, dashArray: '3 3', fill: false, interactive: false }).addTo(restr);
-  }
+  });
   // nomes das fazendas: com uma fazenda escolhida ou com zoom de perto (senão embolam)
   const nomes = L.layerGroup().addTo(mapa);
   const desenharNomes = () => {
     nomes.clearLayers();
-    // com talhões pintados: só os nomes dessas fazendas (sempre, se forem poucas); sem: todas, de perto
-    const poucas = comFoco && zonasFoco.size <= 25;
-    if (!pref.nomes || !mapa || (!(pref.zona && pref.zona !== '*camp') && !poucas && mapa.getZoom() < 12.5)) return;
-    const porZ = new Map<string, TalhaoBase[]>(); for (const t of comFoco ? visiveis.filter((x) => zonasFoco.has(x.z)) : visiveis) (porZ.get(t.z) ?? porZ.set(t.z, []).get(t.z)!).push(t);
-    for (const [z, ts] of porZ) {
-      let la = 0, lo = 0, n = 0; for (const t of ts) for (const p of t.p) { la += p[0]; lo += p[1]; n++; }
-      L.tooltip({ permanent: true, direction: 'center', className: 'mapa-nome-l' }).setLatLng([la / n, lo / n]).setContent(`${esc(z)} · ${esc(ts[0].n.replace(/^(Fazenda|S[íi]tio) /i, ''))}`).addTo(nomes);
-    }
+    if (!mapa || !ctxDesenho) return;
+    for (const n of nomesFazendas(ctxDesenho, mapa.getZoom())) L.tooltip({ permanent: true, direction: 'center', className: 'mapa-nome-l' }).setLatLng(n.ll).setContent(esc(n.txt)).addTo(nomes);
   };
   desenharNomes();
   mapa.on('zoomend', desenharNomes);
@@ -190,55 +205,108 @@ function ligar(raiz: HTMLElement) {
     const p = lerPref(); (p as unknown as Record<string, boolean>)[c.dataset.mc!] = c.checked; salvarPref(p); desenharTela(raiz);
   }));
   raiz.querySelector('[data-mapa-imp]')?.addEventListener('click', () => importar(raiz));
-  raiz.querySelector('[data-mapa-img]')?.addEventListener('click', (e) => { void salvarImagemMapa(raiz, e.currentTarget as HTMLButtonElement); });
+  raiz.querySelectorAll<HTMLButtonElement>('[data-mapa-img]').forEach((x) => x.addEventListener('click', () => { void salvarMapa(raiz, x, x.dataset.mapaImg === 'pdf' ? 'pdf' : 'png'); }));
 }
 
 /**
  * Imagem do mapa montada por partes (satélite + talhões + nomes à esquerda; legenda, produtos e fazendas à direita).
  * "Fotografar" a página inteira trava com o mapa (milhares de talhões e imagens de outro servidor).
  */
-async function salvarImagemMapa(raiz: HTMLElement, b: HTMLButtonElement) {
-  const box = raiz.querySelector('#mapa-leaflet') as HTMLElement | null; const lado = raiz.querySelector('.mapa-lado') as HTMLElement | null;
-  if (!box || !lado || !mapa) return;
-  const rot = b.innerHTML; b.disabled = true; b.textContent = 'Gerando imagem…';
+// Exportação: o mapa é desenhado de novo, fora da tela, num tamanho fixo grande e em dobro de resolução
+// (linhas nítidas e satélite um nível de zoom mais detalhado), mostrando a mesma região vista na tela.
+const EXP_W = 1400, EXP_H = 990, EXP_ESC = 2;
+
+async function desenharMapaExportacao(): Promise<{ cv: HTMLCanvasElement; semSat: boolean }> {
+  if (!mapa || !ctxDesenho) throw new Error('mapa não carregado');
+  const c = ctxDesenho;
+  const div = document.createElement('div');
+  div.style.cssText = `position:fixed;left:-${EXP_W * 3}px;top:0;width:${EXP_W}px;height:${EXP_H}px;`;
+  document.body.appendChild(div);
+  const Br = L.Browser as { retina: boolean }; const retinaAntes = Br.retina; Br.retina = true;
+  let m2: L.Map | null = null;
   try {
-    const r0 = box.getBoundingClientRect(); const esc2 = 2;
-    const mapaCv = document.createElement('canvas'); mapaCv.width = Math.round(r0.width * esc2); mapaCv.height = Math.round(r0.height * esc2);
-    const g = mapaCv.getContext('2d')!; g.scale(esc2, esc2);
-    g.fillStyle = '#22301f'; g.fillRect(0, 0, r0.width, r0.height);
-    const pos = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - r0.left, y: r.top - r0.top, w: r.width, h: r.height }; };
-    let semSat = false, desenhou = 0;
-    for (const img of box.querySelectorAll<HTMLImageElement>('.leaflet-tile-pane img.leaflet-tile')) {
-      if (!img.complete || !img.naturalWidth) continue; const p = pos(img);
-      try { g.drawImage(img, p.x, p.y, p.w, p.h); desenhou++; } catch { semSat = true; }
+    m2 = L.map(div, { preferCanvas: true, zoomControl: false, attributionControl: false, zoomSnap: 0, fadeAnimation: false, zoomAnimation: false, markerZoomAnimation: false, inertia: false });
+    m2.fitBounds(mapa.getBounds(), { padding: [0, 0] });
+    let carregou: Promise<void> = Promise.resolve();
+    if (c.pref.sat) {
+      const tl = L.tileLayer(ESRI, { maxZoom: 19, maxNativeZoom: 18, crossOrigin: 'anonymous', detectRetina: true });
+      carregou = new Promise((ok) => { tl.once('load', () => ok()); setTimeout(ok, 25000); });
+      tl.addTo(m2);
     }
-    for (const c of box.querySelectorAll<HTMLCanvasElement>('.leaflet-overlay-pane canvas')) { const p = pos(c); g.drawImage(c, p.x, p.y, p.w, p.h); }
-    g.font = '700 12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff';
-    for (const t of box.querySelectorAll<HTMLElement>('.mapa-nome-l')) { const p = pos(t); g.strokeText(t.textContent ?? '', p.x + p.w / 2, p.y + p.h / 2); g.fillText(t.textContent ?? '', p.x + p.w / 2, p.y + p.h / 2); }
-    const fonte = semSat ? 'Satélite indisponível para a imagem' : desenhou ? FONTE_ESRI : 'Sem fundo de satélite';
-    g.font = '11px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.lineWidth = 3; g.strokeText(fonte, r0.width - 8, r0.height - 6); g.fillText(fonte, r0.width - 8, r0.height - 6);
-    try { mapaCv.toDataURL(); } catch { throw new Error('o navegador bloqueou o satélite na imagem: desligue a camada Satélite e tente de novo'); }
-    // lateral (legenda, produtos, por fazenda) com o cabeçalho
-    lado.classList.add('exportando-lado');
-    const ag = new Date();
-    const cab = lado.querySelector('.mapa-img-cab') as HTMLElement; const ger = cab.querySelector('[data-mapa-gerado]') as HTMLElement;
-    ger.innerHTML = `Gerado em ${esc(ag.toLocaleDateString('pt-BR'))} ${esc(ag.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${estado.ds.origemBase === 'propria' ? '' : ' · <b>DADOS DE DEMONSTRAÇÃO</b>'}`;
-    let ladoCv: HTMLCanvasElement;
-    try { ladoCv = await toCanvas(lado, { pixelRatio: esc2, backgroundColor: '#f3f5f9', skipFonts: true, filter: (n) => !(n instanceof HTMLElement && (n.dataset.semExportar !== undefined || n.classList.contains('mapa-filtros'))) }); }
-    finally { lado.classList.remove('exportando-lado'); }
-    const pad = 16 * esc2, W = ladoCv.width + mapaCv.width + pad * 3, H = Math.max(ladoCv.height, mapaCv.height) + pad * 2;
-    const fin = document.createElement('canvas'); fin.width = W; fin.height = H; const f = fin.getContext('2d')!;
-    f.fillStyle = '#f3f5f9'; f.fillRect(0, 0, W, H); f.drawImage(ladoCv, pad, pad); f.drawImage(mapaCv, ladoCv.width + pad * 2, pad);
-    const blob: Blob | null = await new Promise((ok) => fin.toBlob(ok, 'image/png'));
-    if (!blob) throw new Error('o navegador não gerou a imagem');
-    const arquivo = `mapa-aplicacao-${hojeISO()}.png`; const file = new File([blob], arquivo, { type: 'image/png' });
-    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
-    if (nav.canShare && nav.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) await nav.share({ files: [file], title: 'Mapa de aplicação' });
-    else { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = arquivo; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
-    toast(semSat ? 'Imagem gerada (sem o satélite: o servidor de imagens não liberou).' : 'Imagem gerada.', 'ok');
+    camadasTalhoes(m2, L.canvas({ padding: 0 }), c);
+    await carregou;
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const cv = document.createElement('canvas'); cv.width = EXP_W * EXP_ESC; cv.height = EXP_H * EXP_ESC;
+    const g = cv.getContext('2d')!; g.scale(EXP_ESC, EXP_ESC);
+    g.fillStyle = '#22301f'; g.fillRect(0, 0, EXP_W, EXP_H);
+    const r0 = div.getBoundingClientRect();
+    const pos = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - r0.left, y: r.top - r0.top, w: r.width, h: r.height }; };
+    let desenhou = 0, falhou = 0;
+    for (const img of div.querySelectorAll<HTMLImageElement>('.leaflet-tile-pane img.leaflet-tile')) {
+      if (!img.complete || !img.naturalWidth) { falhou++; continue; }
+      const p = pos(img); try { g.drawImage(img, p.x, p.y, p.w, p.h); desenhou++; } catch { falhou++; }
+    }
+    for (const k of div.querySelectorAll<HTMLCanvasElement>('.leaflet-overlay-pane canvas')) { const p = pos(k); g.drawImage(k, p.x, p.y, p.w, p.h); }
+    g.font = '700 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff';
+    for (const n of nomesFazendas(c, m2.getZoom())) { const pt = m2.latLngToContainerPoint(n.ll); g.strokeText(n.txt, pt.x, pt.y); g.fillText(n.txt, pt.x, pt.y); }
+    const semSat = c.pref.sat && !desenhou;
+    const fonte = !c.pref.sat ? 'Sem fundo de satélite' : semSat ? 'Satélite indisponível para a imagem' : FONTE_ESRI;
+    g.font = '12px system-ui, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.lineWidth = 3; g.strokeText(fonte, EXP_W - 10, EXP_H - 8); g.fillText(fonte, EXP_W - 10, EXP_H - 8);
+    // escala gráfica
+    const mpp = 40075016.686 * Math.cos((m2.getCenter().lat * Math.PI) / 180) / (256 * 2 ** m2.getZoom());
+    const alvo = mpp * 160; const passo = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].reduce((a, v) => (v <= alvo ? v : a), 100); const px = passo / mpp;
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(12, EXP_H - 30, px, 5); g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 1; g.strokeRect(12, EXP_H - 30, px, 5);
+    g.textAlign = 'left'; g.font = '700 12px system-ui, sans-serif'; g.lineWidth = 3; g.strokeText(passo >= 1000 ? `${passo / 1000} km` : `${passo} m`, 12, EXP_H - 34); g.fillText(passo >= 1000 ? `${passo / 1000} km` : `${passo} m`, 12, EXP_H - 34);
+    try { cv.toDataURL('image/png', 0); } catch { throw new Error('o navegador bloqueou o satélite na imagem: desligue a camada Satélite e tente de novo'); }
+    void falhou;
+    return { cv, semSat };
+  } finally { Br.retina = retinaAntes; m2?.remove(); div.remove(); }
+}
+
+/** Mapa + lateral (cabeçalho, legenda, produtos, por fazenda) numa só imagem. */
+async function montarImagemMapa(raiz: HTMLElement) {
+  const lado = raiz.querySelector('.mapa-lado') as HTMLElement | null;
+  if (!lado) throw new Error('tela do mapa não encontrada');
+  const { cv: mapaCv, semSat } = await desenharMapaExportacao();
+  lado.classList.add('exportando-lado');
+  const ag = new Date();
+  const ger = lado.querySelector('[data-mapa-gerado]') as HTMLElement;
+  ger.innerHTML = `Gerado em ${esc(ag.toLocaleDateString('pt-BR'))} ${esc(ag.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }))}${estado.ds.origemBase === 'propria' ? '' : ' · <b>DADOS DE DEMONSTRAÇÃO</b>'}`;
+  let ladoCv: HTMLCanvasElement;
+  try { ladoCv = await toCanvas(lado, { pixelRatio: 2.6, backgroundColor: '#f3f5f9', skipFonts: true, filter: (n) => !(n instanceof HTMLElement && (n.dataset.semExportar !== undefined || n.classList.contains('mapa-filtros'))) }); }
+  finally { lado.classList.remove('exportando-lado'); }
+  const pad = 32, W = ladoCv.width + mapaCv.width + pad * 3, H = Math.max(ladoCv.height, mapaCv.height) + pad * 2;
+  const fin = document.createElement('canvas'); fin.width = W; fin.height = H; const f = fin.getContext('2d')!;
+  f.fillStyle = '#f3f5f9'; f.fillRect(0, 0, W, H); f.drawImage(ladoCv, pad, pad); f.drawImage(mapaCv, ladoCv.width + pad * 2, pad);
+  return { fin, semSat };
+}
+
+async function baixar(blob: Blob, arquivo: string, tipo: string) {
+  const file = new File([blob], arquivo, { type: tipo });
+  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
+  if (nav.canShare && nav.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) await nav.share({ files: [file], title: 'Mapa de aplicação' });
+  else { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = arquivo; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); }
+}
+
+async function salvarMapa(raiz: HTMLElement, b: HTMLButtonElement, formato: 'png' | 'pdf') {
+  const rot = b.innerHTML; raiz.querySelectorAll<HTMLButtonElement>('[data-mapa-img]').forEach((x) => { x.disabled = true; }); b.textContent = formato === 'pdf' ? 'Gerando PDF…' : 'Gerando imagem…';
+  try {
+    const { fin, semSat } = await montarImagemMapa(raiz);
+    if (formato === 'png') {
+      const blob: Blob | null = await new Promise((ok) => fin.toBlob(ok, 'image/png'));
+      if (!blob) throw new Error('o navegador não gerou a imagem');
+      await baixar(blob, `mapa-aplicacao-${hojeISO()}.png`, 'image/png');
+    } else {
+      const jpg: Blob | null = await new Promise((ok) => fin.toBlob(ok, 'image/jpeg', 0.93));
+      if (!jpg) throw new Error('o navegador não gerou a imagem');
+      const m = await carregarMotor<{ pdfImagem(j: Uint8Array, t: string): Promise<Uint8Array> }>('motor-export', '__motorExport');
+      const bytes = await m.pdfImagem(new Uint8Array(await jpg.arrayBuffer()), 'Mapa de aplicação');
+      await baixar(new Blob([bytes as BlobPart], { type: "application/pdf" }), `mapa-aplicacao-${hojeISO()}.pdf`, 'application/pdf');
+    }
+    toast(`${formato === 'pdf' ? 'PDF gerado' : 'Imagem gerada'}${semSat ? ' (sem o satélite: o servidor de imagens não liberou)' : ''}.`, 'ok');
   } catch (er) {
-    if ((er as Error).name !== 'AbortError') toast(`Não foi possível gerar a imagem: ${(er as Error).message}`, 'erro');
-  } finally { b.disabled = false; b.innerHTML = rot; }
+    if ((er as Error).name !== 'AbortError') toast(`Não foi possível gerar ${formato === 'pdf' ? 'o PDF' : 'a imagem'}: ${(er as Error).message}`, 'erro');
+  } finally { raiz.querySelectorAll<HTMLButtonElement>('[data-mapa-img]').forEach((x) => { x.disabled = false; }); b.innerHTML = rot; }
 }
 
 function importar(raiz: HTMLElement) {

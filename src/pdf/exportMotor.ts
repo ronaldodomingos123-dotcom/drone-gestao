@@ -174,4 +174,14 @@ async function lerXlsx(dados: ArrayBuffer): Promise<(string | number | null)[][]
   return Array.from(linhas, (l) => l ?? []);
 }
 
-(window as unknown as { __motorExport: unknown }).__motorExport = { xlsx, pdf, lerXlsx };
+/** Uma imagem (JPEG) numa página A4 deitada, centralizada e com margem. */
+async function pdfImagem(jpg: Uint8Array, titulo: string): Promise<Uint8Array> {
+  const doc = await PDFDocument.create(); doc.setTitle(titulo); doc.setCreator('Gestão de Aplicações com Drones');
+  const im = await doc.embedJpg(jpg);
+  const PW = 841.89, PH = 595.28, mg = 18; const pg = doc.addPage([PW, PH]);
+  const k = Math.min((PW - mg * 2) / im.width, (PH - mg * 2) / im.height); const w = im.width * k, h = im.height * k;
+  pg.drawImage(im, { x: (PW - w) / 2, y: (PH - h) / 2, width: w, height: h });
+  return doc.save();
+}
+
+(window as unknown as { __motorExport: unknown }).__motorExport = { xlsx, pdf, lerXlsx, pdfImagem };
