@@ -1278,3 +1278,10 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 .mapa-per input { width: 100%; }
 .mapa-per-at { display: flex; flex-wrap: wrap; gap: 6px; }
 .mapa-per-nota { margin: 2px 0 0; font-size: 11.5px; }
+
+/* Mapa: filtro por produto */
+.mapa-prod-lin{cursor:pointer}
+.mapa-prod-lin:hover td{background:rgba(34,163,90,.08)}
+.mapa-prod-lin.sel td{background:rgba(34,163,90,.16)}
+.mapa-prod-nota{margin:2px 0 8px}
+.btn-link{background:none;border:0;padding:0;color:var(--primaria,#1a7f4b);text-decoration:underline;cursor:pointer;font:inherit}

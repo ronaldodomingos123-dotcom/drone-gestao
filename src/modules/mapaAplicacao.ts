@@ -16,8 +16,8 @@ import { icone } from '../ui/icons';
 import { toCanvas } from 'html-to-image';
 
 const K = `${PREFIXO}mapa-filtro`;
-interface Pref { campanhaId: string; zona: string; sat: boolean; sit: boolean; rv: boolean; nomes: boolean; de: string; ate: string }
-const PADRAO: Pref = { campanhaId: '', zona: '', sat: true, sit: true, rv: true, nomes: true, de: '', ate: '' };
+interface Pref { campanhaId: string; zona: string; sat: boolean; sit: boolean; rv: boolean; nomes: boolean; de: string; ate: string; prod: string }
+const PADRAO: Pref = { campanhaId: '', zona: '', sat: true, sit: true, rv: true, nomes: true, de: '', ate: '', prod: '' };
 const lerPref = (): Pref => { try { return { ...PADRAO, ...JSON.parse(localStorage.getItem(K) ?? '{}') }; } catch { return { ...PADRAO }; } };
 const salvarPref = (p: Pref) => { try { localStorage.setItem(K, JSON.stringify(p)); } catch { /* opcional */ } };
 const corSit = (s: SituacaoTalhao) => SITUACOES.find((x) => x.id === s)!.cor;
@@ -55,7 +55,12 @@ function desenharTela(raiz: HTMLElement) {
   for (const t of todos) { const z = zonas.get(t.z) ?? zonas.set(t.z, { nome: t.n, n: 0 }).get(t.z)!; z.n++; }
   const fzZona = ds.fazendas.find((f) => chaveMapa(f.codigo, '0').split('|')[0] === pref.zona);
   const periodo = pref.de || pref.ate ? { de: pref.de, ate: pref.ate } : undefined;
-  const sc = situacaoCampanha(ds, pref.campanhaId, fzZona?.id ?? '', periodo);
+  const scTodos = situacaoCampanha(ds, pref.campanhaId, fzZona?.id ?? '', periodo);
+  // produtos para o filtro: os da campanha (usados primeiro); um produto que não é desta campanha sai do filtro
+  const opcProd = [...new Map(scTodos.produtos.map((p) => [p.produtoId, p])).values()].sort((a, b) => Number(b.quantidade > 0.0005) - Number(a.quantidade > 0.0005) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  if (pref.prod && !opcProd.some((p) => p.produtoId === pref.prod)) pref.prod = '';
+  const prodSel = opcProd.find((p) => p.produtoId === pref.prod) ?? null;
+  const sc = prodSel ? situacaoCampanha(ds, pref.campanhaId, fzZona?.id ?? '', periodo, prodSel.produtoId) : scTodos;
   const zonasCamp = new Set(sc.fazendasCampanha.map((id) => chaveMapa(ds.fazendas.find((f) => f.id === id)?.codigo ?? '', '0').split('|')[0]));
   if (pref.zona && pref.zona !== '*camp' && !zonas.has(pref.zona)) pref.zona = '';
   const visiveis = todos.filter((t) => !pref.zona ? true : pref.zona === '*camp' ? zonasCamp.has(t.z) : t.z === pref.zona);
@@ -79,23 +84,25 @@ function desenharTela(raiz: HTMLElement) {
     ${!todos.length ? aviso('info', ehGestor() ? 'Ainda não há mapa de talhões. Clique em <b>Importar mapa (KML)</b> e escolha o mapa da safra (ex.: Mapa_2026.kml). Ele fica guardado à parte, na nuvem, só para quem tem acesso.' : 'Ainda não há mapa de talhões. Peça ao Gestor para importar o KML do mapa da safra.') : `
     <div id="mapa-img" class="mapa-app">
       <aside class="mapa-lado">
-        <div class="mapa-img-cab"><h1>Mapa de aplicação</h1><p>${esc(camp?.nome ?? '')}${zonaSel ? ` · ${esc(pref.zona)} · ${esc(zonaSel.nome)}` : ''}${periodo ? ` · ${pref.de ? esc(fmtData(pref.de)) : 'início'} a ${pref.ate ? esc(fmtData(pref.ate)) : 'hoje'}` : ''}</p><small data-mapa-gerado></small></div>
+        <div class="mapa-img-cab"><h1>Mapa de aplicação</h1><p>${esc(camp?.nome ?? '')}${prodSel ? ` · ${esc(prodSel.nome)}` : ''}${zonaSel ? ` · ${esc(pref.zona)} · ${esc(zonaSel.nome)}` : ''}${periodo ? ` · ${pref.de ? esc(fmtData(pref.de)) : 'início'} a ${pref.ate ? esc(fmtData(pref.ate)) : 'hoje'}` : ''}</p><small data-mapa-gerado></small></div>
         <section class="cartao mapa-filtros">
           <label class="f-campo"><span>Campanha</span><select data-mf="campanhaId">${camps.map((c) => `<option value="${esc(c.id)}" ${c.id === pref.campanhaId ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
           <label class="f-campo"><span>Fazenda</span><select data-mf="zona"><option value="">Todas do mapa (${zonas.size})</option><option value="*camp" ${pref.zona === '*camp' ? 'selected' : ''}>Só as da campanha (${zonasCamp.size})</option>${[...zonas.entries()].sort((a, b) => Number(a[0]) - Number(b[0]) || a[0].localeCompare(b[0])).map(([z, v]) => `<option value="${esc(z)}" ${z === pref.zona ? 'selected' : ''}>${esc(z)} · ${esc(v.nome)} (${v.n})${zonasCamp.has(z) ? ' •' : ''}</option>`).join('')}</select></label>
+          <label class="f-campo"><span>Produto</span><select data-mf="prod"><option value="">Todos os produtos</option>${opcProd.map((p) => `<option value="${esc(p.produtoId)}" ${p.produtoId === pref.prod ? 'selected' : ''}>${esc(p.nome)}${p.quantidade > 0.0005 ? '' : ' (sem uso)'}</option>`).join('')}</select></label>
+          ${prodSel ? `<p class="nota mapa-prod-nota">Pintando só onde <b>${esc(prodSel.nome)}</b> foi aplicado ou está programado (OS cuja calda leva o produto). <button type="button" class="btn-link" data-mprod="">Ver todos</button></p>` : ''}
           <div class="mapa-per"><label class="f-campo"><span>De</span><input type="date" data-mf="de" value="${esc(pref.de)}"></label><label class="f-campo"><span>Até</span><input type="date" data-mf="ate" value="${esc(pref.ate)}"></label></div>
           <div class="mapa-per-at"><button type="button" class="btn btn-sec btn-peq" data-mper="tudo" ${periodo ? '' : 'disabled'}>Campanha toda</button><button type="button" class="btn btn-sec btn-peq" data-mper="30">Últimos 30 dias</button><button type="button" class="btn btn-sec btn-peq" data-mper="7">Últimos 7 dias</button></div>
           <p class="nota mapa-per-nota">${periodo ? `Mostrando só as aplicações ${pref.de ? `de ${esc(fmtData(pref.de))} ` : ''}${pref.ate ? `até ${esc(fmtData(pref.ate))}` : 'até hoje'} e as OS que saíram ou foram aplicadas nesse período. Use para separar a 2ª aplicação da 1ª.` : 'Campanha toda: todas as aplicações e OS da campanha.'}</p>
         </section>
-        <section class="cartao"><h3>Situação dos talhões${periodo ? ' no período' : ''}</h3><ul class="mapa-leg">${SITUACOES.map((s) => `<li><i style="${s.id === 'fora' ? 'background:#fff;border:1px solid #9aa5b4' : `background:${s.cor}`}"></i><span>${esc(s.rotulo)}</span><b>${fmtNum(resumo[s.id].n, 0)}</b><small>${esc(fmtNum(resumo[s.id].ha, 0))} ha</small></li>`).join('')}<li><i class="hach"></i><span>Restrição de voo (do mapa)</span><b>${fmtNum(visiveis.filter((t) => t.rv).length, 0)}</b></li></ul>
+        <section class="cartao"><h3>Situação dos talhões${prodSel ? ` — ${esc(prodSel.nome)}` : ''}${periodo ? ' no período' : ''}</h3><ul class="mapa-leg">${SITUACOES.map((s) => `<li><i style="${s.id === 'fora' ? 'background:#fff;border:1px solid #9aa5b4' : `background:${s.cor}`}"></i><span>${esc(s.rotulo)}</span><b>${fmtNum(resumo[s.id].n, 0)}</b><small>${esc(fmtNum(resumo[s.id].ha, 0))} ha</small></li>`).join('')}<li><i class="hach"></i><span>Restrição de voo (do mapa)</span><b>${fmtNum(visiveis.filter((t) => t.rv).length, 0)}</b></li></ul>
           ${semContorno ? `<p class="nota">${semContorno} talhão(ões) programado(s) não foram achados no mapa (zona + número do talhão) e não aparecem.</p>` : ''}</section>
         <section class="cartao mapa-cam" data-sem-exportar><h3>Camadas</h3>
           <label class="mapa-chk"><input type="checkbox" data-mc="sat" ${pref.sat ? 'checked' : ''}> Satélite (Esri)</label>
           <label class="mapa-chk"><input type="checkbox" data-mc="sit" ${pref.sit ? 'checked' : ''}> Situação da aplicação</label>
           <label class="mapa-chk"><input type="checkbox" data-mc="rv" ${pref.rv ? 'checked' : ''}> Restrição de voo</label>
           <label class="mapa-chk"><input type="checkbox" data-mc="nomes" ${pref.nomes ? 'checked' : ''}> Nomes das fazendas</label></section>
-        <section class="cartao"><h3>Produtos ${periodo ? 'usados no período' : 'usados na campanha'}</h3>
-          ${usados.length ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Produto</th><th class="dir">Dose</th><th class="dir">Usado</th></tr></thead><tbody>${usados.map((p) => `<tr><td><b>${esc(p.nome)}</b>${p.codigo || p.classe ? `<small class="mapa-sub">${esc([p.codigo, p.classe].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="dir">${p.dose === null ? '—' : `${esc(fmtNum(p.dose, 3))} ${esc(p.unidadeDose)}`}</td><td class="dir">${esc(n2(p.quantidade))} ${esc(p.unidade)}<small class="mapa-sub">em ${esc(n2(p.areaHa))} ha</small></td></tr>`).join('')}</tbody></table><p class="nota">Dose = a usada nas aplicações (média por área). Usado = dose × área aplicada${zonaSel ? ' nesta fazenda' : ''}${periodo ? ' no período' : ' na campanha'}.${naoUsados ? ` ${naoUsados} produto(s) da calda sem uso ${periodo ? 'no período' : 'ainda'} não aparecem.` : ''}</p>` : `<p class="nota">${sc.produtos.length ? `Nenhum produto usado ${periodo ? 'no período' : 'ainda nesta campanha'}.` : 'Nenhum produto na calda desta campanha.'}</p>`}</section>
+        <section class="cartao"><h3>${prodSel ? 'Produto filtrado' : `Produtos ${periodo ? 'usados no período' : 'usados na campanha'}`}</h3>
+          ${usados.length ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Produto</th><th class="dir">Dose</th><th class="dir">Usado</th></tr></thead><tbody>${usados.map((p) => `<tr class="mapa-prod-lin${p.produtoId === pref.prod ? ' sel' : ''}" data-mprod="${p.produtoId === pref.prod ? '' : esc(p.produtoId)}" title="${p.produtoId === pref.prod ? 'Clique para voltar a todos os produtos' : 'Clique para ver no mapa onde este produto foi aplicado'}"><td><b>${esc(p.nome)}</b>${p.codigo || p.classe ? `<small class="mapa-sub">${esc([p.codigo, p.classe].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="dir">${p.dose === null ? '—' : `${esc(fmtNum(p.dose, 3))} ${esc(p.unidadeDose)}`}</td><td class="dir">${esc(n2(p.quantidade))} ${esc(p.unidade)}<small class="mapa-sub">em ${esc(n2(p.areaHa))} ha</small></td></tr>`).join('')}</tbody></table><p class="nota">Dose = a usada nas aplicações (média por área). Usado = dose × área aplicada${zonaSel ? ' nesta fazenda' : ''}${periodo ? ' no período' : ' na campanha'}.${naoUsados ? ` ${naoUsados} produto(s) da calda sem uso ${periodo ? 'no período' : 'ainda'} não aparecem.` : ''}${prodSel ? '' : ' <span data-sem-exportar>Clique num produto para ver no mapa onde ele foi aplicado.</span>'}</p>` : `<p class="nota">${sc.produtos.length ? `Nenhum produto usado ${periodo ? 'no período' : 'ainda nesta campanha'}.` : 'Nenhum produto na calda desta campanha.'}</p>`}</section>
         <section class="cartao"><h3>Por fazenda</h3>${porFz.size ? `<table class="tabela tabela-simples mapa-tab"><thead><tr><th>Fazenda</th><th class="dir">Aplicado / prog.</th><th class="dir">%</th></tr></thead><tbody>${[...porFz.values()].sort((a, b) => a.z.localeCompare(b.z, 'pt-BR', { numeric: true })).map((f) => `<tr><td><b>${esc(f.z)}</b> ${esc(f.nome)}</td><td class="dir">${esc(n2(f.apl))} / ${esc(n2(f.prog))}</td><td class="dir">${f.prog > 0 ? `${esc(fmtNum((f.apl / f.prog) * 100, 0))}%` : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="nota">Nenhuma OS desta campanha nas fazendas mostradas.</p>'}</section>
         <p class="nota mapa-origem">${base ? `Mapa: ${esc(base.arquivo)} · ${fmtNum(base.talhoes.length, 0)} talhões · importado em ${esc(fmtData(base.importadoEm.slice(0, 10)))}` : 'Mapa: contornos ligados aos talhões do app.'}</p>
       </aside>
@@ -161,6 +168,9 @@ function ligar(raiz: HTMLElement) {
   }));
   raiz.querySelectorAll<HTMLSelectElement>('[data-mf]').forEach((s) => s.addEventListener('change', () => {
     const p = lerPref(); (p as unknown as Record<string, string>)[s.dataset.mf!] = s.value; if (s.dataset.mf === 'campanhaId' && p.zona !== '*camp') p.zona = p.zona; salvarPref(p); desenharTela(raiz);
+  }));
+  raiz.querySelectorAll<HTMLElement>('[data-mprod]').forEach((el) => el.addEventListener('click', () => {
+    const p = lerPref(); p.prod = el.dataset.mprod ?? ''; salvarPref(p); desenharTela(raiz);
   }));
   raiz.querySelectorAll<HTMLInputElement>('[data-mc]').forEach((c) => c.addEventListener('change', () => {
     const p = lerPref(); (p as unknown as Record<string, boolean>)[c.dataset.mc!] = c.checked; salvarPref(p); desenharTela(raiz);

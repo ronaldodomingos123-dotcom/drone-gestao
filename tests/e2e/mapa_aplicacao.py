@@ -98,6 +98,29 @@ with sync_playwright() as p:
     pg.goto('about:blank'); pg.goto(URL + '#/mapa'); pg.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000)
     linha = [t for t in pg.locator('.mapa-lado table.mapa-tab').first.locator('tbody tr').all_inner_texts() if 'Maturador A' in t or 'Fungicida A' in t]
     ok(f'dose mostrada = a usada (0,500), não a da calda da campanha (0,200) ({linha[:1]})', bool(linha) and '0,500' in linha[0] and '0,200' not in linha[0])
+    # filtro por produto: a 2ª OS leva um produto que só ela tem; o mapa pinta só onde ele entrou
+    pg.evaluate("""(z) => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k));
+      d.produtos.push({id:'pX', nome:'Produto Só da 2ª', codigo:'99999', classe:'Inseticida', ativo:true});
+      const os2=d.ordens.find(o=>o.id==='os2'+z); os2.calda={...os2.calda, produtos:[...os2.calda.produtos, {produtoId:'pX', dosePlanejada:0.1, doseReal:null, unidade:'L/ha'}]};
+      localStorage.setItem(k, JSON.stringify(d));
+      const f=JSON.parse(localStorage.getItem('dap-proto-v1:mapa-filtro')); f.zona=''; f.de=''; f.ate=''; localStorage.setItem('dap-proto-v1:mapa-filtro', JSON.stringify(f)); }""", z)
+    pg.goto('about:blank'); pg.goto(URL + '#/mapa'); pg.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000)
+    todos_p = num()
+    ok('filtro Produto lista os produtos da campanha', pg.locator('[data-mf="prod"] option').count() >= 4 and 'Produto Só da 2ª' in pg.inner_text('[data-mf="prod"]'))
+    pg.select_option('[data-mf="prod"]', 'pX'); pg.wait_for_timeout(1500)
+    sx = num()
+    ok(f'produto escolhido: pinta só os 5 talhões onde foi aplicado e os {n1 - 5} programados da OS que o leva ({sx})', sx[0] == 5 and sx[1] == 0 and sx[2] == n1 - 5 and sx[4] == TOTAL - n1)
+    lado = pg.inner_text('.mapa-lado')
+    linhas = pg.locator('.mapa-lado table.mapa-tab').first.locator('tbody tr').all_inner_texts()
+    ok(f'bloco de produtos mostra só o filtrado ({len(linhas)})', len(linhas) == 1 and 'Produto Só da 2ª' in linhas[0] and 'produto filtrado' in lado.lower())
+    ok('título da legenda e cabeçalho da imagem com o produto', 'Situação dos talhões — Produto Só da 2ª' in pg.text_content('.mapa-lado') and 'Produto Só da 2ª' in pg.text_content('.mapa-img-cab'))
+    pg.screenshot(path=f'{SAIDA}/app-produto.png')
+    pg.click('.mapa-prod-nota [data-mprod]'); pg.wait_for_timeout(1200)
+    ok('"Ver todos" volta à situação de todos os produtos', num() == todos_p and pg.input_value('[data-mf="prod"]') == '')
+    pg.locator('.mapa-prod-lin', has_text='Produto Só da 2ª').click(); pg.wait_for_timeout(1200)
+    ok('clicar na linha do produto filtra o mapa', pg.input_value('[data-mf="prod"]') == 'pX' and num() == sx)
+    pg.select_option('[data-mf="campanhaId"]', [o for o in pg.eval_on_selector_all('[data-mf="campanhaId"] option', 'e=>e.map(x=>x.value)') if o != 'cprev'][0]); pg.wait_for_timeout(1200)
+    ok('outra campanha sem o produto: filtro volta a "Todos"', pg.input_value('[data-mf="prod"]') == '')
     m = ctx.new_page(); m.set_viewport_size({'width': 390, 'height': 844}); m.route('**/server.arcgisonline.com/**', lambda r: r.abort())
     m.goto(URL + '#/mapa'); m.wait_for_selector('#mapa-leaflet canvas', state='attached', timeout=60000); m.wait_for_timeout(800)
     m.screenshot(path=f'{SAIDA}/app-celular.png'); ok('celular sem rolagem lateral', m.evaluate('document.documentElement.scrollWidth') <= 391)

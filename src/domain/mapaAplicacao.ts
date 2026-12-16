@@ -21,7 +21,7 @@ export interface InfoTalhao {
   /** última aplicação na campanha em qualquer data (para mostrar quando ficou fora do período) */
   ultimaGeral: string | null;
 }
-export interface ProdutoCampanha { nome: string; codigo: string; classe: string; dose: number | null; unidadeDose: string; quantidade: number; unidade: string; areaHa: number }
+export interface ProdutoCampanha { produtoId: string; nome: string; codigo: string; classe: string; dose: number | null; unidadeDose: string; quantidade: number; unidade: string; areaHa: number }
 
 export const semZero = (s: string) => String(s ?? '').trim().replace(/^0+(?=\d)/, '');
 /** Chave de ligação com o mapa: zona (código da fazenda) | número do talhão. */
@@ -30,14 +30,22 @@ export const chaveMapa = (zona: string, talhao: string) => `${semZero(zona)}|${s
 /**
  * `periodo`: só conta as aplicações dentro dele e as OS que saíram nele ou que tiveram aplicação nele
  * (ex.: 2ª aplicação da mesma campanha: o período a partir do início dela mostra só o que já foi feito nesta passada).
+ * `produtoId`: só as OS cuja calda leva o produto e só as aplicações feitas com ele (a calda da operação ou, nos
+ * lançamentos, a da OS) — o mapa pinta onde aquele produto foi aplicado.
  */
-export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = '', periodo?: { de: string; ate: string }) {
+export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = '', periodo?: { de: string; ate: string }, produtoId = '') {
   const dentro = (d: string) => !periodo || ((!periodo.de || d >= periodo.de) && (!periodo.ate || d <= periodo.ate));
-  const daCamp = ds.ordens.filter((o) => o.status !== 'cancelada' && o.campanhaId === campanhaId);
+  const leva = (c: Calda | undefined) => !produtoId || !!c?.produtos.some((p) => p.produtoId === produtoId);
+  const caldaDaOS = new Map(ds.ordens.map((o) => [o.id, o.calda]));
+  const comProd = (r: { osId: string; calda?: Calda }) => leva('aeronaveId' in r ? r.calda : caldaDaOS.get(r.osId));
+  const opsP = ds.operacoes.filter(comProd);
+  const lancP = (ds.lancamentos ?? []).filter(comProd);
+  const osComApl = new Set([...opsP, ...lancP].map((r) => r.osId));
+  const daCamp = ds.ordens.filter((o) => o.status !== 'cancelada' && o.campanhaId === campanhaId && (leva(o.calda) || osComApl.has(o.id)));
   const idsCamp = new Set(daCamp.map((o) => o.id));
   const ultimaGeral = new Map<string, string>();
   const comAplNoPer = new Set<string>();
-  for (const r of [...ds.operacoes, ...(ds.lancamentos ?? [])]) {
+  for (const r of [...opsP, ...lancP]) {
     if (!idsCamp.has(r.osId)) continue;
     if (dentro(r.data)) comAplNoPer.add(r.osId);
     for (const it of r.itens) if (it.areaHa > 0 && (ultimaGeral.get(it.talhaoId) ?? '') < r.data) ultimaGeral.set(it.talhaoId, r.data);
@@ -46,7 +54,7 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
   const osIds = new Set(ordens.map((o) => o.id));
   const fazDaOS = new Map(ordens.map((o) => [o.id, o.fazendaId]));
   const caldaOS = new Map(ordens.map((o) => [o.id, o.calda]));
-  const apl = aplicadoPorItem([...ds.operacoes, ...(ds.lancamentos ?? [])].filter((a) => osIds.has(a.osId) && dentro(a.data)));
+  const apl = aplicadoPorItem([...opsP, ...lancP].filter((a) => osIds.has(a.osId) && dentro(a.data)));
   const nomeProd = (id: string) => ds.produtos.find((x) => x.id === id);
   const info = new Map<string, InfoTalhao>();
   const pega = (talhaoId: string, fz: string) => info.get(talhaoId) ?? info.set(talhaoId, { talhaoId, fazendaId: fz, situacao: 'fora', programadoHa: 0, aplicadoHa: 0, pct: null, os: [], ultimaData: null, drones: [], produtos: [], ultimaGeral: null }).get(talhaoId)!;
@@ -63,11 +71,11 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
     if (fazendaId && fazDaOS.get(osId) !== fazendaId) return;
     for (const p of c?.produtos ?? []) {
       const pr = nomeProd(p.produtoId); const q = quantidadeTotal(p.doseReal ?? p.dosePlanejada, p.unidade, area); const k = `${p.produtoId}|${p.unidade}`;
-      const u = usados.get(k) ?? usados.set(k, { nome: pr?.nome ?? '—', codigo: pr?.codigo ?? '', classe: pr?.classe ?? '', dose: null, unidadeDose: p.unidade, quantidade: 0, unidade: q?.unidade ?? '', areaHa: 0 }).get(k)!;
+      const u = usados.get(k) ?? usados.set(k, { produtoId: p.produtoId, nome: pr?.nome ?? '—', codigo: pr?.codigo ?? '', classe: pr?.classe ?? '', dose: null, unidadeDose: p.unidade, quantidade: 0, unidade: q?.unidade ?? '', areaHa: 0 }).get(k)!;
       u.quantidade += q?.valor ?? 0; u.areaHa += area;
     }
   };
-  for (const op of ds.operacoes) {
+  for (const op of opsP) {
     if (!osIds.has(op.osId) || !dentro(op.data)) continue;
     const ac = ds.aeronaves.find((a) => a.id === op.aeronaveId)?.identificacao ?? '';
     somar(op.osId, op.calda, op.itens.reduce((t, i) => t + (i.areaHa > 0 ? i.areaHa : 0), 0));
@@ -79,7 +87,7 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
       if (ac && !x.drones.includes(ac)) x.drones.push(ac);
     }
   }
-  for (const l of ds.lancamentos ?? []) {
+  for (const l of lancP) {
     if (!osIds.has(l.osId) || !dentro(l.data)) continue;
     somar(l.osId, caldaOS.get(l.osId), l.itens.reduce((t, i) => t + (i.areaHa > 0 ? i.areaHa : 0), 0));
     for (const it of l.itens) if (it.areaHa > 0) { const x = pega(it.talhaoId, fazDaOS.get(l.osId) ?? ''); if (!prodTal.has(it.talhaoId)) anotar(it.talhaoId, caldaOS.get(l.osId)); if ((x.ultimaData ?? '') < l.data) x.ultimaData = l.data; }
@@ -105,9 +113,9 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
   for (const p of [camp?.calda, ...ordens.filter((o) => !fazendaId || o.fazendaId === fazendaId).map((o) => o.calda)].flatMap((c) => c?.produtos ?? [])) {
     const k = `${p.produtoId}|${p.unidade}`; if (usados.has(k)) continue;
     const pr = nomeProd(p.produtoId);
-    usados.set(k, { nome: pr?.nome ?? '—', codigo: pr?.codigo ?? '', classe: pr?.classe ?? '', dose: p.dosePlanejada, unidadeDose: p.unidade, quantidade: 0, unidade: quantidadeTotal(p.dosePlanejada, p.unidade, 1)?.unidade ?? '', areaHa: 0 });
+    usados.set(k, { produtoId: p.produtoId, nome: pr?.nome ?? '—', codigo: pr?.codigo ?? '', classe: pr?.classe ?? '', dose: p.dosePlanejada, unidadeDose: p.unidade, quantidade: 0, unidade: quantidadeTotal(p.dosePlanejada, p.unidade, 1)?.unidade ?? '', areaHa: 0 });
   }
-  const produtos = [...usados.values()].map((u) => ({ ...u, quantidade: round(u.quantidade, 3), areaHa: round(u.areaHa, 2) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const produtos = [...usados.values()].filter((u) => !produtoId || u.produtoId === produtoId).map((u) => ({ ...u, quantidade: round(u.quantidade, 3), areaHa: round(u.areaHa, 2) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   // ligação talhão do app → chave do mapa
   const chaveDe = new Map<string, string>();
   const fzCod = new Map(ds.fazendas.map((f) => [f.id, f.codigo]));
