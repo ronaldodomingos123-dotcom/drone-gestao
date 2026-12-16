@@ -5,12 +5,13 @@
  */
 import { registrar } from '../domain/base';
 import { aplicacoes, aplicadoPorItem, areaPlanejadaOS, chaveItem, percentualExecutado, round } from '../domain/calc';
-import { EXEMPLO_SEQUENCIA, campanhaConcluida, importarSequencia, listaGeral, moverNaSequenciaGeral, normalizarSequenciaGeral, ordemExibicao, ordemMestra, importarTalhoes, lerSequencia, lerTalhoes, numeroBR, type OpcoesImportacao } from '../domain/importacao';
+import { EXEMPLO_SEQUENCIA, campanhaConcluida, importarSequencia, listaGeral, moverNaSequenciaGeral, normalizarSequenciaGeral, renumerarSequencia, ordemExibicao, ordemMestra, importarTalhoes, lerSequencia, lerTalhoes, numeroBR, type OpcoesImportacao } from '../domain/importacao';
 import type { Campanha, OrdemServico, TipoCampanha } from '../domain/types';
 import { novoId, PREFIXO } from '../data/repository';
 import { alterar, estado, nome, redesenhar } from '../state';
 import { aviso, cabecalhoPagina, lerUnidade, ligarSeletorUnidade, seletorUnidade } from '../ui/components';
 import { abrirModal, esc, fmtData, fmtHa, fmtNum, fmtPct, hojeISO, toast } from '../ui/dom';
+import { addDias } from '../domain/calc';
 import { exportarPNG } from '../ui/exportar';
 import { carregarMotorPdf } from '../ui/pdf';
 import { botoesExportar, exportarRelatorio, responsavelAtual } from './relatorios';
@@ -24,7 +25,9 @@ const CHAVE = `${PREFIXO}sequencia`;
 let campanhaId = '';
 let busca = '';
 /** Esconde as OS concluídas na tela (tabela, cartão e fechamento). Padrão: ligado. */
-let soFalta = true;
+/** Concluídas na lista: null = todas; 0 = nenhuma (só o que falta); N = só as concluídas nos últimos N dias. */
+let diasConc: number | null = 7;
+const OPC_DIAS: [string, number | null][] = [['Mostrar todas', null], ['Últimos 3 dias', 3], ['Últimos 7 dias', 7], ['Últimos 15 dias', 15], ['Últimos 30 dias', 30], ['Esconder todas', 0]];
 /** Consulta por período: só as OS concluídas entre essas datas (data da conclusão = último dia com aplicação). */
 let concDe = '', concAte = '';
 const MAX_IMG = 6; // na imagem, "A seguir" mostra só as primeiras
@@ -33,8 +36,13 @@ const filtrandoConc = () => !!(concDe || concAte);
 const noPeriodoOuAberta = (l: { grupo: string; concluidaEm: string | null }) => l.grupo !== 'concluida' || concluidaNoPeriodo(l);
 const concluidaNoPeriodo = (l: { grupo: string; concluidaEm: string | null }) => l.grupo === 'concluida' && (!filtrandoConc() || (!!l.concluidaEm && (!concDe || l.concluidaEm >= concDe) && (!concAte || l.concluidaEm <= concAte)));
 /** Esconde só se ainda houver algo a fazer: campanha toda concluída continua consultável. */
-const esconderConcl = (ls: { grupo: string }[]) => soFalta && ls.some((l) => l.grupo !== 'concluida');
-function salvarPref() { try { localStorage.setItem(CHAVE, JSON.stringify({ campanhaId, soFalta })); } catch { /* opcional */ } }
+const esconderConcl = (ls: { grupo: string }[]) => diasConc !== null && ls.some((l) => l.grupo !== 'concluida');
+/** Concluída que continua na lista: concluída (último dia com aplicação) há no máximo `diasConc` dias. */
+const concRecente = (l: { grupo: string; concluidaEm: string | null }) => diasConc === null || (!!diasConc && !!l.concluidaEm && l.concluidaEm >= addDias(hojeISO(), -diasConc));
+/** Na lista sem período: em aberto sempre; concluídas conforme "Concluídas" (todas, últimos N dias ou nenhuma). */
+const naLista = (ls: { grupo: string }[]) => (l: { grupo: string; concluidaEm: string | null }) => l.grupo !== 'concluida' || !esconderConcl(ls) || concRecente(l);
+const rotDias = () => (diasConc ? `concluídas há mais de ${diasConc} dias` : 'concluídas');
+function salvarPref() { try { localStorage.setItem(CHAVE, JSON.stringify({ campanhaId, diasConc })); } catch { /* opcional */ } }
 
 /** "Todas as campanhas": uma sequência só com as OS de todas as campanhas (ordem própria; OS nova entra no fim). */
 const TODAS = '*todas';
@@ -116,7 +124,7 @@ function totaisSeq(linhas: LinhaSeq[]) {
 
 export function renderSequencia(raiz: HTMLElement) {
   const ds = estado.ds;
-  try { const s = JSON.parse(localStorage.getItem(CHAVE) ?? 'null'); if (s?.campanhaId) campanhaId = s.campanhaId; if (typeof s?.soFalta === 'boolean') soFalta = s.soFalta; /* o período de concluídas é só consulta: não fica guardado */ } catch { /* opcional */ }
+  try { const s = JSON.parse(localStorage.getItem(CHAVE) ?? 'null'); if (s?.campanhaId) campanhaId = s.campanhaId; if (s && 'diasConc' in s) diasConc = s.diasConc === null ? null : Number(s.diasConc); else if (s?.soFalta === false) diasConc = null; /* o período de concluídas é só consulta: não fica guardado */ } catch { /* opcional */ }
   if (campanhaId !== TODAS && campanhaId !== CONCL && !ds.campanhas.some((c) => c.id === campanhaId)) {
     // campanha com operação mais recente, ou a primeira
     const ultima = [...ds.operacoes].sort((a, b) => b.data.localeCompare(a.data))[0];
@@ -128,7 +136,7 @@ export function renderSequencia(raiz: HTMLElement) {
   host.addEventListener('change', (e) => {
     const el = e.target as HTMLSelectElement;
     if (el.dataset.k === 'campanha') { campanhaId = el.value; salvarPref(); desenhar(host); }
-    if (el.dataset.k === 'sofalta') { soFalta = (el as unknown as HTMLInputElement).checked; if (soFalta) { concDe = ''; concAte = ''; } salvarPref(); desenhar(host); }
+    if (el.dataset.k === 'dias-conc') { diasConc = el.value === '' ? null : Number(el.value); concDe = ''; concAte = ''; salvarPref(); desenhar(host); }
     if (el.dataset.k === 'conc-de' || el.dataset.k === 'conc-ate') { if (el.dataset.k === 'conc-de') concDe = el.value; else concAte = el.value; salvarPref(); desenhar(host); }
   });
   host.addEventListener('input', (e) => { const el = e.target as HTMLInputElement; if (el.dataset.k === 'busca') { busca = el.value; desenharTabela(host); } });
@@ -156,6 +164,11 @@ async function aoClicar(e: Event, host: HTMLElement) {
   if (acao === 'importar') abrirImportarSequencia(ehTodas() ? '' : campanhaId);
   if (acao === 'copiar') await copiarResumo();
   if (acao === 'imagem') void exportarPNG(host, `sequencia-${(campAtual()?.nome ?? 'campanha').replace(/\W+/g, '-').toLowerCase()}-${hojeISO()}.png`, 'Sequência de aplicação', b, ['seq-barra', 'seq-acoes']);
+  if (acao === 'renumerar') {
+    let n = 0;
+    const erro = alterar((ds) => { n = renumerarSequencia(ds); if (n) registrar(ds, { entidade: 'base', entidadeId: 'sequencia', acao: 'reordenar', resumo: `Sequência renumerada (em aberto primeiro): ${n} OS mudaram de número (ordem única)` }); return null; });
+    if (erro) toast(erro, 'erro'); else { toast(n ? `Renumerado: ${n} OS mudaram de número. A ordem continua a mesma.` : 'Já estava numerado em ordem.', 'ok'); redesenhar(); }
+  }
   if (acao === 'concluir') await alternarConclusaoOS(b.dataset.id!);
   if (acao === 'aplicado') abrirLancarAplicado(b.dataset.id!);
   if (acao === 'subir' || acao === 'descer') mover(b.dataset.id!, acao === 'subir' ? -1 : 1);
@@ -232,18 +245,21 @@ function desenhar(host: HTMLElement) {
   const proxima = linhas.find((l) => l.grupo === 'andamento') ?? linhas.find((l) => l.grupo === 'seguir');
   const fzTxt = (l: LinhaSeq) => { const f = ds.fazendas.find((x) => x.id === l.os.fazendaId); return `${f?.codigo ? `<b>${esc(f.codigo)}</b> ` : ''}<span>${esc(f?.nome ?? '—')}</span>`; };
   const cartao = (g: LinhaSeq['grupo'], titulo: string, cls: string, rodRot: string, rodVal: number, valor: (l: LinhaSeq) => number) => {
-    const ls = linhas.filter((l) => l.grupo === g && (g !== 'concluida' || concluidaNoPeriodo(l)));
+    const doGrupo = linhas.filter((l) => l.grupo === g && (g !== 'concluida' || concluidaNoPeriodo(l)));
+    const ls = g === 'concluida' && !filtrandoConc() ? doGrupo.filter(naLista(linhas)) : doGrupo;
+    const ocultasG = doGrupo.length - ls.length;
     return `<section class="seq-card ${cls}"><header><span>${titulo}${g === 'concluida' && filtrandoConc() ? ' no período' : ''}</span><b>${ls.length}</b></header>
-      <div class="seq-card-lista">${g === 'concluida' && !filtrandoConc() && esconderConcl(linhas) && ls.length ? `<p class="seq-card-vazio">${ls.length} concluída${ls.length > 1 ? 's' : ''} oculta${ls.length > 1 ? 's' : ''}. Desmarque <b>Só o que falta fazer</b> para ver.</p>` : ls.map((l) => `<div class="seq-card-it ${l.os.id === proxima?.os.id ? 'prox' : ''}">${l.os.id === proxima?.os.id ? `<span class="seq-tag-prox">Próxima · ${seqDe(l.os) ?? '-'}</span>` : `<span class="seq-tag">${seqDe(l.os) ?? '-'}</span>`}<span class="seq-card-faz">${fzTxt(l)}</span><span class="seq-card-ha">${esc(fmtNum(valor(l), 2))} ha${g === 'concluida' && l.obst > 0.005 ? `<small>obst. ${esc(fmtNum(l.obst, 2))}</small>` : ''}</span></div>`).join('') || '<p class="seq-card-vazio">Nenhuma fazenda neste grupo.</p>'}${g === 'seguir' && ls.length > MAX_IMG ? `<p class="seq-card-mais">e mais <b>${ls.length - MAX_IMG}</b> fazenda${ls.length - MAX_IMG > 1 ? 's' : ''} · ${esc(fmtNum(ls.slice(MAX_IMG).reduce((s, l) => s + valor(l), 0), 2))} ha — lista completa na tabela abaixo</p>` : ''}</div>
+      <div class="seq-card-lista">${ls.map((l) => `<div class="seq-card-it ${l.os.id === proxima?.os.id ? 'prox' : ''}">${l.os.id === proxima?.os.id ? `<span class="seq-tag-prox">Próxima · ${seqDe(l.os) ?? '-'}</span>` : `<span class="seq-tag">${seqDe(l.os) ?? '-'}</span>`}<span class="seq-card-faz">${fzTxt(l)}</span><span class="seq-card-ha">${esc(fmtNum(valor(l), 2))} ha${g === 'concluida' && l.obst > 0.005 ? `<small>obst. ${esc(fmtNum(l.obst, 2))}</small>` : ''}</span></div>`).join('') || (ocultasG ? '' : '<p class="seq-card-vazio">Nenhuma fazenda neste grupo.</p>')}${ocultasG ? `<p class="seq-card-vazio">${ocultasG} ${rotDias()} fora da lista. Mude em <b>Concluídas na lista</b> para ver.</p>` : ''}${g === 'seguir' && ls.length > MAX_IMG ? `<p class="seq-card-mais">e mais <b>${ls.length - MAX_IMG}</b> fazenda${ls.length - MAX_IMG > 1 ? 's' : ''} · ${esc(fmtNum(ls.slice(MAX_IMG).reduce((s, l) => s + valor(l), 0), 2))} ha — lista completa na tabela abaixo</p>` : ''}</div>
       <footer><span>${rodRot}</span><b>${esc(fmtNum(rodVal, 2))} ha</b></footer></section>`;
   };
-  const conc = linhas.filter(concluidaNoPeriodo), and = linhas.filter((l) => l.grupo === 'andamento'), seg = linhas.filter((l) => l.grupo === 'seguir');
+  const conc = linhas.filter(concluidaNoPeriodo).filter((l) => filtrandoConc() || naLista(linhas)(l)), and = linhas.filter((l) => l.grupo === 'andamento'), seg = linhas.filter((l) => l.grupo === 'seguir');
   host.innerHTML = `
     <div class="seq-barra">
       <label class="f-campo"><span>Campanha</span><select data-k="campanha">${ds.campanhas.length > 1 ? `<option value="${TODAS}" ${ehTodas() ? 'selected' : ''}>Todas em andamento</option>` : ''}${opcoesCampanha(campanhaId) || '<option value="">Nenhuma campanha</option>'}</select></label>
-      <label class="seq-sofalta" title="Esconde as fazendas já concluídas"><input type="checkbox" data-k="sofalta" ${soFalta && !filtrandoConc() ? 'checked' : ''}> Só o que falta fazer</label>
+      <label class="f-campo seq-dias" title="As OS em aberto sempre aparecem; as concluídas saem da lista depois desse prazo (conta do último dia com aplicação)"><span>Concluídas na lista</span><select data-k="dias-conc">${OPC_DIAS.map(([t, v]) => `<option value="${v ?? ''}" ${v === diasConc ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <span class="seq-per" title="Consulta as OS concluídas num período (data da conclusão = último dia com aplicação)"><label class="f-campo"><span>Concluídas de</span><input type="date" data-k="conc-de" value="${esc(concDe)}"></label><label class="f-campo"><span>até</span><input type="date" data-k="conc-ate" value="${esc(concAte)}"></label>${filtrandoConc() ? '<button class="btn btn-sec btn-peq" data-limpar-conc>Limpar período</button>' : ''}</span>
       <label class="busca">${icone('busca', 16)}<input data-k="busca" type="search" placeholder="Pesquisar por fazenda ou FN…" value="${esc(busca)}"></label>
+      ${ehConcl() ? '' : `<button class="btn btn-sec btn-peq" data-acao="renumerar" title="Refaz os números 1, 2, 3… na ordem atual: em aberto primeiro, concluídas depois (a ordem não muda)">${icone('camadas', 15)} Renumerar</button>`}
       <button class="btn btn-sec btn-peq" data-acao="copiar">${icone('relatorio', 15)} Copiar resumo</button>
       <button class="btn btn-sec btn-peq" data-acao="imagem">${icone('camadas', 15)} Salvar imagem</button>
       ${botoesExportar('seq-exp')}
@@ -269,7 +285,7 @@ function desenhar(host: HTMLElement) {
       ${cartao('seguir', 'A seguir', 'c-seg', 'A aplicar', seg.reduce((s, l) => s + l.plan, 0), (l) => l.plan)}
     </div>
     <section class="cartao seq-tabela" id="seq-tab"></section>
-    ${conc.length && (filtrandoConc() || !esconderConcl(linhas)) ? `<section class="cartao seq-fech"><h3 class="sec-tit">${icone('ok', 16)} Fechamento — aplicado × obstáculos (${conc.length} concluída${conc.length > 1 ? 's' : ''}${filtrandoConc() ? ' no período' : ''})</h3>
+    ${conc.length ? `<section class="cartao seq-fech"><h3 class="sec-tit">${icone('ok', 16)} Fechamento — aplicado × obstáculos (${conc.length} concluída${conc.length > 1 ? 's' : ''}${filtrandoConc() ? ' no período' : ''})</h3>
       <div class="tabela-rolagem"><table class="tabela tabela-simples"><thead><tr><th>Seq.</th><th>Fazenda</th><th>Concluída em</th><th class="dir">Programado</th><th class="dir">Aplicado</th><th class="dir">Obstáculo</th><th class="dir">Aproveitamento</th></tr></thead><tbody>
       ${conc.map((l) => `<tr><td>${seqDe(l.os) ?? '-'}</td><td>${fzTxt(l)}</td><td>${l.concluidaEm ? esc(fmtData(l.concluidaEm)) : '—'}</td><td class="dir">${esc(fmtNum(l.plan, 2))}</td><td class="dir"><b>${esc(fmtNum(l.apl, 2))}</b></td><td class="dir">${l.obst > 0.005 ? esc(fmtNum(l.obst, 2)) : '—'}</td><td class="dir">${esc(fmtPct(l.pct, 1))}</td></tr>`).join('')}
       </tbody><tfoot>${(() => { const p = conc.reduce((s, l) => s + l.plan, 0), a2 = conc.reduce((s, l) => s + l.apl, 0), o2 = conc.reduce((s, l) => s + l.obst, 0); return `<tr><td></td><td>Total</td><td></td><td class="dir">${esc(fmtNum(p, 2))}</td><td class="dir"><b>${esc(fmtNum(a2, 2))}</b></td><td class="dir">${esc(fmtNum(o2, 2))}</td><td class="dir">${esc(fmtPct(percentualExecutado(a2, p), 1))}</td></tr>`; })()}</tfoot></table></div>
@@ -284,7 +300,7 @@ function desenharTabela(host: HTMLElement) {
   const linhas = linhasDaCampanha(campanhaId);
   const proximaId = (linhas.find((l) => l.grupo === 'andamento') ?? linhas.find((l) => l.grupo === 'seguir'))?.os.id;
   const t = busca.trim().toLowerCase();
-  const visiveis = filtrandoConc() ? linhas.filter(noPeriodoOuAberta) : esconderConcl(linhas) ? linhas.filter((l) => l.grupo !== 'concluida') : linhas;
+  const visiveis = filtrandoConc() ? linhas.filter(noPeriodoOuAberta) : linhas.filter(naLista(linhas));
   const ocultas = linhas.length - visiveis.length;
   const filtradas = t ? visiveis.filter((l) => { const f = ds.fazendas.find((x) => x.id === l.os.fazendaId); return `${f?.codigo} ${f?.nome} ${l.os.numero} ${l.os.titulo ?? ''}`.toLowerCase().includes(t); }) : visiveis;
   const etapa = (ativo: boolean, tipo: 'ok' | 'and') => (ativo ? `<span class="seq-pill ${tipo === 'ok' ? 'p-ok' : 'p-and'}">${tipo === 'ok' ? 'OK' : 'EM AND.'}</span>` : '<span class="seq-pill p-nao">—</span>');
@@ -315,8 +331,8 @@ function desenharTabela(host: HTMLElement) {
   el.innerHTML = filtradas.length ? `<div class="tabela-rolagem"><table class="tabela tabela-simples seq-t">
     <thead><tr><th>Sequência</th><th class="m-oculta">FN</th><th>Fazenda</th><th class="dir">Área (ha)</th><th class="dir">Aplicado (ha)</th><th class="dir">Saldo (ha)</th><th class="centro m-oculta">Programada</th><th class="centro m-oculta">Em and.</th><th class="centro m-oculta">Concluída</th><th>Progresso</th><th class="seq-acoes">Ação</th></tr></thead>
     <tbody>${filtradas.map(linhaHTML).join('')}</tbody>
-    <tfoot><tr><td></td><td class="m-oculta"></td><td>Total (${filtradas.length})${ocultas && !filtrandoConc() ? `<small class="bloco seq-ocultas">${ocultas} concluída${ocultas > 1 ? 's' : ''} oculta${ocultas > 1 ? 's' : ''}</small>` : ''}</td><td class="dir">${esc(fmtNum(tot.plan, 2))}</td><td class="dir">${esc(fmtNum(tot.apl, 2))}</td><td class="dir">${esc(fmtNum(tot.plan - tot.apl, 2))}<small class="bloco seq-obst">${tot.obst > 0.005 ? `obst. ${esc(fmtNum(tot.obst, 2))} · falta ${esc(fmtNum(tot.falta, 2))}` : ''}</small></td><td class="m-oculta" colspan="3"></td><td colspan="2"></td></tr></tfoot>
-  </table></div>` : `<p class="vazio-txt">${t ? 'Nenhuma OS para a busca.' : filtrandoConc() ? 'Nenhuma OS concluída nesse período e nenhuma em aberto.' : ocultas ? `Nada a fazer: as ${ocultas} OS estão concluídas. Desmarque <b>Só o que falta fazer</b> para ver.` : 'Campanha sem OS. Importe a sequência ou crie uma OS.'}</p>`;
+    <tfoot><tr><td></td><td class="m-oculta"></td><td>Total (${filtradas.length})${ocultas && !filtrandoConc() ? `<small class="bloco seq-ocultas">${ocultas} ${rotDias()} fora da lista</small>` : ''}</td><td class="dir">${esc(fmtNum(tot.plan, 2))}</td><td class="dir">${esc(fmtNum(tot.apl, 2))}</td><td class="dir">${esc(fmtNum(tot.plan - tot.apl, 2))}<small class="bloco seq-obst">${tot.obst > 0.005 ? `obst. ${esc(fmtNum(tot.obst, 2))} · falta ${esc(fmtNum(tot.falta, 2))}` : ''}</small></td><td class="m-oculta" colspan="3"></td><td colspan="2"></td></tr></tfoot>
+  </table></div>` : `<p class="vazio-txt">${t ? 'Nenhuma OS para a busca.' : filtrandoConc() ? 'Nenhuma OS concluída nesse período e nenhuma em aberto.' : ocultas ? `Nada em aberto: ${ocultas} OS ${rotDias()} fora da lista. Mude em <b>Concluídas na lista</b> para ver.` : 'Campanha sem OS. Importe a sequência ou crie uma OS.'}</p>`;
 }
 
 /** A Sequência como relatório exportável (mesmos números da tela). */
@@ -325,13 +341,13 @@ function relSequencia(): Relatorio | null {
   const camp = campAtual();
   if (!camp) return null;
   const todas = linhasDaCampanha(campanhaId);
-  const linhas = filtrandoConc() ? todas.filter(noPeriodoOuAberta) : todas;
+  const linhas = filtrandoConc() ? todas.filter(noPeriodoOuAberta) : todas.filter(naLista(todas));
   const T = totaisSeq(linhas);
   const fz = (l: LinhaSeq) => ds.fazendas.find((x) => x.id === l.os.fazendaId);
   const GR: Record<string, string> = { concluida: 'Concluída', andamento: 'Em andamento', seguir: 'A seguir' };
   const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString();
   const r: Relatorio = {
-    id: 'sequencia', titulo: `Sequência de aplicação — ${camp.nome}`, periodo: null, filtros: [`Campanha: ${camp.nome} (${camp.tipo}, prazo ${fmtData(camp.fim)})`, ...(filtrandoConc() ? [`OS concluídas ${concDe ? `de ${fmtData(concDe)} ` : ''}${concAte ? `até ${fmtData(concAte)}` : ''} (último dia com aplicação) + todas em aberto`] : [])], geradoEm: agora, responsavel: responsavelAtual(),
+    id: 'sequencia', titulo: `Sequência de aplicação — ${camp.nome}`, periodo: null, filtros: [`Campanha: ${camp.nome} (${camp.tipo}, prazo ${fmtData(camp.fim)})`, ...(filtrandoConc() ? [`OS concluídas ${concDe ? `de ${fmtData(concDe)} ` : ''}${concAte ? `até ${fmtData(concAte)}` : ''} (último dia com aplicação) + todas em aberto`] : esconderConcl(todas) ? [`Em aberto + concluídas ${diasConc ? `nos últimos ${diasConc} dias` : ': nenhuma'}`] : [])], geradoEm: agora, responsavel: responsavelAtual(),
     indicadores: [{ rotulo: 'Programado', valor: T.plan, tipo: 'ha' }, { rotulo: 'Aplicado', valor: T.apl, tipo: 'ha' }, { rotulo: 'Obstáculos', valor: T.obst, tipo: 'ha' }, { rotulo: 'Falta aplicar', valor: T.falta, tipo: 'ha' }, { rotulo: 'Executado', valor: T.pct, tipo: 'pct' }],
     secoes: [{ titulo: 'Sequência', colunas: [{ titulo: 'Seq.', tipo: 'int' }, { titulo: 'FN', tipo: 'texto' }, { titulo: 'Fazenda', tipo: 'texto' }, { titulo: 'OS', tipo: 'texto' }, { titulo: 'OS saiu em', tipo: 'texto' }, { titulo: 'Situação', tipo: 'texto' }, { titulo: 'Concluída em', tipo: 'texto' }, { titulo: 'Área (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Aplicado (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Saldo (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Obstáculo (ha)', tipo: 'ha', total: 'soma' }, { titulo: 'Progresso', tipo: 'pct' }],
       linhas: linhas.map((l) => [seqDe(l.os) ?? null, fz(l)?.codigo ?? '', fz(l)?.nome ?? '', l.os.numero, l.os.emissao ? fmtData(l.os.emissao) : '', GR[l.grupo], l.concluidaEm ? fmtData(l.concluidaEm) : '', round(l.plan, 4), round(l.apl, 4), round(l.saldo, 4), round(l.obst, 4), l.pct]) }],

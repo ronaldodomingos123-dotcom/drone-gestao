@@ -633,6 +633,15 @@ export function moverNaSequenciaGeral(ds: Dataset, osId: string, novaPosicao: nu
   return lista.some((o) => antes.get(o.id) !== o.sequenciaGeral) ? { de, para: os.sequenciaGeral ?? para } : null;
 }
 
+/** Refaz os números 1..N na ordem atual, em aberto primeiro (sem mudar a ordem). Devolve quantas OS mudaram de número. */
+export function renumerarSequencia(ds: Dataset): number {
+  normalizarSequenciaGeral(ds);
+  const lista = ordemExibicao(ordemMestra(ds));
+  const antes = new Map(lista.map((o) => [o.id, o.sequenciaGeral]));
+  renumerar(ds, lista);
+  return lista.filter((o) => antes.get(o.id) !== o.sequenciaGeral).length;
+}
+
 /** Reordena as OS de uma campanha entre os próprios números delas (as das outras campanhas não mudam). */
 export function aplicarOrdemCampanha(ds: Dataset, campanhaId: string, idsEmOrdem: string[]) {
   normalizarSequenciaGeral(ds);

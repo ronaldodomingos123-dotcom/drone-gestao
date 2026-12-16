@@ -17,7 +17,7 @@ with sync_playwright() as p:
     pg.select_option('[data-k="campanha"]', '*concluidas'); pg.wait_for_timeout(400)
     ok('título "Todas concluídas" com as campanhas encerradas', 'Todas concluídas' in pg.locator('.seq-topo h2').inner_text() and all(nm in pg.locator('.seq-topo').inner_text() for nm in camps['nomes']))
     linhas = pg.locator('#seq-tab tbody tr[data-os]')
-    ok(f'mostra todas as OS das campanhas encerradas ({linhas.count()} de {camps["n"]}), mesmo com "Só o que falta fazer"', linhas.count() == camps['n'] and pg.is_checked('[data-k="sofalta"]'))
+    ok(f'mostra todas as OS das campanhas encerradas ({linhas.count()} de {camps["n"]}), mesmo com "Concluídas na lista" em 7 dias', linhas.count() == camps['n'] and pg.input_value('[data-k="dias-conc"]') == '7')
     ok('cada linha diz a campanha', all(any(nm in t for nm in camps['nomes']) for t in linhas.all_inner_texts()))
     # reordenar é bloqueado
     antes = linhas.first.get_attribute('data-os')

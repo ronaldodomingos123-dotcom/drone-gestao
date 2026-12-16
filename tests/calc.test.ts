@@ -1587,3 +1587,14 @@ test('sequência: ordem ÚNICA e fixa — campanha e "Todas" iguais; OS nova no 
   // repetir a gravação não muda nada
   const antes = geral(); normalizarSequenciaGeral(ds); assert.equal(geral(), antes);
 });
+
+import { renumerarSequencia } from '../src/domain/importacao';
+test('sequência: Renumerar refaz 1..N na ordem atual, em aberto primeiro, sem mudar a ordem', () => {
+  const ds = baseVazia();
+  ds.campanhas.push({ id: 'c1', nome: 'F', tipo: 'Fungicida', cultura: 'Cana', inicio: '2026-10-01', fim: '2026-12-31' });
+  const os = (id: string, geral: number, status: 'aberta' | 'concluida' = 'aberta') => ({ id, numero: id, campanhaId: 'c1', unidadeId: '', fazendaId: 'f', tipo: 'Pulverização', status, emissao: '2026-12-01', sequencia: geral, sequenciaGeral: geral, itens: [] } as never);
+  ds.ordens.push(os('A', 1, 'concluida'), os('B', 2, 'concluida'), os('C', 6), os('D', 11), os('E', 12));
+  assert.equal(renumerarSequencia(ds), 5);
+  assert.equal(ordemExibicao(ordemMestra(ds)).map((o) => `${o.id}${o.sequenciaGeral}`).join(' '), 'C1 D2 E3 A4 B5');
+  assert.equal(renumerarSequencia(ds), 0, 'já numerado: nada muda');
+});
