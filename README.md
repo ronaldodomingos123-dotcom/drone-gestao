@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Mapa: filtro por produto (v1.13.0)
+
+- Novo filtro **Produto** no Mapa de aplicação (ou clique na linha do produto na tabela): o mapa pinta só os talhões onde aquele produto foi aplicado (calda da operação; nos lançamentos, a da OS) ou está programado (OS cuja calda o leva). Combina com fazenda e período; a legenda, a tabela e a imagem salva mostram o produto. Teste: `tests/e2e/mapa_aplicacao.py` (25).
+
 ## Mapa: dose usada no bloco de produtos (v1.12.3)
 
 - A coluna **Dose** dos produtos no Mapa passa a ser a dose **usada** nas aplicações (quantidade ÷ área); antes mostrava a dose da calda cadastrada na campanha, que pode estar diferente. Teste: `tests/e2e/mapa_aplicacao.py` (18).
