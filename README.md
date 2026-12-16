@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: concluídas saem da lista e botão Renumerar (v1.15.0)
+
+- "Concluídas na lista" (substitui "Só o que falta fazer"): todas, últimos 3/7/15/30 dias ou nenhuma; padrão **últimos 7 dias** (conta do último dia com aplicação). Em aberto sempre aparecem; tabela, cartões, imagem e exportações seguem a regra; a escolha fica guardada. Botão **Renumerar**: refaz 1..N na ordem atual, em aberto primeiro, sem mudar a ordem. Testes: `tests/calc.test.ts` (85), `tests/e2e/seq_periodo.py` (15), `obstaculo.py` (28).
+
 ## Sequência: ordem única e fixa (v1.14.0)
 
 - Uma só ordem para todas as campanhas (número fixo em `sequenciaGeral`): a tela da campanha e "Todas em andamento" mostram a mesma ordem e o mesmo número; filtros (período, campanha, só o que falta, busca) só escondem linhas. OS nova ganha o próximo número, no fim; campanha concluída não muda os números das outras. Ao reordenar, renumera com as em aberto primeiro e as concluídas depois. A posição dentro da campanha (`sequencia`) acompanha a ordem única. Testes: `tests/calc.test.ts` (ordem única), `tests/e2e/seq_todas.py` (25), `seq_periodo.py` (13).
