@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Mapa: foco nos talhões pintados (v1.13.1)
+
+- Com talhões pintados (campanha, produto, período), o mapa abre aproximado neles (opção "Aproximar nos talhões pintados"), os demais talhões ficam com contorno apagado, só aparecem os nomes das fazendas pintadas e a restrição de voo só nelas (opção "em todas as fazendas" para o mapa inteiro). Teste: `tests/e2e/mapa_aplicacao.py` (27).
+
 ## Mapa: filtro por produto (v1.13.0)
 
 - Novo filtro **Produto** no Mapa de aplicação (ou clique na linha do produto na tabela): o mapa pinta só os talhões onde aquele produto foi aplicado (calda da operação; nos lançamentos, a da OS) ou está programado (OS cuja calda o leva). Combina com fazenda e período; a legenda, a tabela e a imagem salva mostram o produto. Teste: `tests/e2e/mapa_aplicacao.py` (25).
