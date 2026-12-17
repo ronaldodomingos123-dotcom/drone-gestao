@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Fechamento: turno que passa da meia-noite (v1.15.1)
+
+- Ficha de turno noturno (ex.: 16/12 18:40 → 17/12 05:00) não acusa mais "A data não pode estar no futuro" no voo depois da meia-noite, e **todos os voos do turno entram no dia da ficha** (Diário, Painel e relatórios contam no dia em que o turno começou). O clima da estação para o voo da madrugada continua buscado no dia seguinte (turno noturno pelo cadastro do turno). Teste: `tests/e2e/turno_noturno.py` (4).
+
 ## Sequência: concluídas saem da lista e botão Renumerar (v1.15.0)
 
 - "Concluídas na lista" (substitui "Só o que falta fazer"): todas, últimos 3/7/15/30 dias ou nenhuma; padrão **últimos 7 dias** (conta do último dia com aplicação). Em aberto sempre aparecem; tabela, cartões, imagem e exportações seguem a regra; a escolha fica guardada. Botão **Renumerar**: refaz 1..N na ordem atual, em aberto primeiro, sem mudar a ordem. Testes: `tests/calc.test.ts` (85), `tests/e2e/seq_periodo.py` (15), `obstaculo.py` (28).
