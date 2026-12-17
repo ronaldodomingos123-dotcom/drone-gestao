@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Insumos por talhão ao fechar a área (v1.16.0)
+
+- Na janela **Aplicado da OS**, com 2+ produtos na calda, quadro **"Insumos por talhão"**: desmarca o produto nos talhões em que não foi aplicado (ex.: OS com 2 tratamentos, talhões sem ALTACOR). Grava em `ItemOS.semProdutos`, registra no Histórico e aparece no detalhe da OS. Relatório "Produtos aplicados", ficha da operação, Diário, consumo/dose de Produtos e insumos e o Mapa (quadro do talhão e filtro por produto) contam o produto só nos talhões que o receberam (`src/domain/insumoTalhao.ts`). A área aplicada da OS não muda. Testes: `tests/calc.test.ts` (86), `tests/e2e/insumo_talhao.py` (9).
+
 ## Ordens de serviço: filtro "Situação da OS" (v1.15.2)
 
 - Novo campo na barra de filtros das Ordens de serviço: Todas, **Em aberto (a aplicar)** = aberta + em execução, Aberta (não iniciada), Em execução, Concluída, Cancelada. "Limpar" volta a Todas. Teste: `tests/e2e/os_situacao.py` (9).
