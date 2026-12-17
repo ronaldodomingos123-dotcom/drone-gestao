@@ -51,6 +51,8 @@ export interface FichaDia {
   kmlAvisos?: string[];
   /** aplicado por talhão e drone (cruzamento com os talhões, editável): `${osId}|${aeronaveId}` → talhaoId → ha */
   talhoesDrone?: Record<string, Record<string, number>>;
+  /** Insumos por talhão marcados na prévia: osId → talhaoId → produtos NÃO aplicados (gravado na OS ao gravar). */
+  semProdutos?: Record<string, Record<string, string[]>>;
   /** talhões de fora da OS que passam a fazer parte dela (decisão no cruzamento) */
   adicionarNaOS?: Record<string, string[]>;
 }

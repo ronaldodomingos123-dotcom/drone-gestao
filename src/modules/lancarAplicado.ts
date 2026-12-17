@@ -4,6 +4,7 @@
  * talhão do desconto — os voos do fechamento são redistribuídos entre os talhões, sem mudar o total.
  */
 import { round } from '../domain/calc';
+import { gravarSemProdutos } from '../domain/insumoTalhao';
 import { distribuirDesconto, situacaoOS } from '../domain/lancamento';
 import { registrar } from '../domain/base';
 import { redistribuirEstimados } from '../domain/fechamentoDia';
@@ -105,12 +106,7 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
       const erro = alterar((d) => {
         if (mudou) { const e = redistribuirEstimados(d, osId, alvo); if (e) return e; }
         const o = d.ordens.find((x) => x.id === osId)!;
-        if (mudouIns) {
-          for (const it of o.itens) { const ps = sem.get(it.talhaoId); if (!ps) continue; if (ps.length) it.semProdutos = ps; else delete it.semProdutos; }
-          const cod = (t: string) => d.talhoes.find((x) => x.id === t)?.codigo ?? t;
-          const desc = prods.map((p) => { const ts = o.itens.filter((i) => i.semProdutos?.includes(p.produtoId)).map((i) => cod(i.talhaoId)); return ts.length ? `${nomeP(p.produtoId)} não aplicado em ${ts.length} talhão(ões): ${ts.join(', ')}` : ''; }).filter(Boolean);
-          registrar(d, { entidade: 'ordem', entidadeId: osId, acao: 'editar', resumo: `OS ${o.numero} · insumos por talhão: ${desc.join(' · ') || 'todos os produtos em todos os talhões'}` });
-        }
+        if (mudouIns) gravarSemProdutos(d, osId, sem);
         if (concluir && !o.concluidaManual) {
           o.concluidaManual = true;
           registrar(d, { entidade: 'ordem', entidadeId: osId, acao: 'concluir', resumo: `OS ${o.numero} concluída: ${fmtNum(ta, 2)} de ${fmtNum(plan, 2)} ha · obstáculo ${fmtNum(Math.max(0, plan - ta), 2)} ha` });

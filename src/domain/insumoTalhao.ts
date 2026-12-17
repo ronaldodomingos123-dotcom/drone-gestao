@@ -4,6 +4,7 @@
  * de quantidade de produto usam só a área dos talhões que receberam o produto.
  */
 import type { Dataset, ID, ItemAplicado } from './types';
+import { registrar } from './base';
 
 const cache = new WeakMap<object, Set<string>>();
 /** Índice "osId|talhaoId|produtoId" dos talhões em que o produto NÃO foi aplicado. */
@@ -25,4 +26,27 @@ export function areaComProduto(ds: Pick<Dataset, 'ordens'>, reg: { osId: ID; ite
   let a = 0;
   for (const i of reg.itens) if (!idx.has(`${reg.osId}|${i.talhaoId}|${produtoId}`)) a += i.areaHa;
   return a;
+}
+
+/** Grava os produtos NÃO aplicados por talhão de uma OS (talhaoId → produtoIds). Devolve o resumo, ou null se nada mudou. */
+export function gravarSemProdutos(ds: Dataset, osId: ID, sem: Map<ID, ID[]> | Record<ID, ID[]>): string | null {
+  const o = ds.ordens.find((x) => x.id === osId);
+  if (!o) return null;
+  const m = sem instanceof Map ? sem : new Map(Object.entries(sem));
+  let mudou = false;
+  for (const it of o.itens) {
+    const ps = m.get(it.talhaoId); if (!ps) continue;
+    const novo = [...new Set(ps)].filter((p) => o.calda.produtos.some((q) => q.produtoId === p)).sort();
+    const antes = [...(it.semProdutos ?? [])].sort();
+    if (novo.join('|') === antes.join('|')) continue;
+    mudou = true;
+    if (novo.length) it.semProdutos = novo; else delete it.semProdutos;
+  }
+  if (!mudou) return null;
+  const cod = (t: ID) => ds.talhoes.find((x) => x.id === t)?.codigo ?? t;
+  const nomeP = (id: ID) => ds.produtos.find((x) => x.id === id)?.nome ?? '—';
+  const desc = o.calda.produtos.map((p) => { const ts = o.itens.filter((i) => i.semProdutos?.includes(p.produtoId)).map((i) => cod(i.talhaoId)); return ts.length ? `${nomeP(p.produtoId)} não aplicado em ${ts.length} talhão(ões): ${ts.join(', ')}` : ''; }).filter(Boolean);
+  const resumo = `OS ${o.numero} · insumos por talhão: ${desc.join(' · ') || 'todos os produtos em todos os talhões'}`;
+  registrar(ds, { entidade: 'ordem', entidadeId: osId, acao: 'editar', resumo });
+  return resumo;
 }

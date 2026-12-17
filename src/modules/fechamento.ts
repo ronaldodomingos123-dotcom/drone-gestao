@@ -2,6 +2,7 @@
  * Fechamento do dia: registra o dia a partir da ficha diária (janela, pausas, área por drone, real por
  * fazenda/OS, clima). Toda área vira voo. O que a ficha não traz é estimado e marcado na prévia.
  */
+import { gravarSemProdutos } from '../domain/insumoTalhao';
 import { round } from '../domain/calc';
 import { aplicacoes, aplicadoPorItem, chaveItem } from '../domain/calc';
 import { fichaVazia, gravarFechamento, previaFechamento, type FichaDia, type PreviaFechamento } from '../domain/fechamentoDia';
@@ -145,6 +146,9 @@ export function renderFechamento(raiz: HTMLElement) {
   desenharPrevia(raiz);
 }
 
+/** Quadros "Insumos por talhão" abertos pelo usuário (continuam abertos ao redesenhar a prévia). */
+const insAbertos = new Set<string>();
+
 function desenharPrevia(raiz: HTMLElement) {
   const host = raiz.querySelector('#fch-previa') as HTMLElement | null;
   if (!host) return;
@@ -171,11 +175,28 @@ function desenharPrevia(raiz: HTMLElement) {
     <div class="tabela-rolagem"><table class="tabela tabela-simples"><thead><tr><th>Drone</th><th>Piloto</th><th>Fazenda / OS</th><th>Horário (estimado)</th><th class="dir">Área</th><th class="dir">Efetivo</th><th class="dir">Calda</th><th>Talhões</th></tr></thead><tbody>
     ${p.ops.map((o) => `<tr><td>${esc(nome.aeronave(o.aeronaveId))}</td><td>${esc(nome.colaborador(o.pilotoId))}</td><td>${esc(nome.fazenda(ds.ordens.find((x) => x.id === o.osId)?.fazendaId ?? ''))}<small class="bloco muted">OS ${esc(nome.os(o.osId))}</small></td><td>${esc(o.horaInicio)}–${esc(o.horaFim ?? '')}</td><td class="dir">${esc(fmtNum(o.itens.reduce((s, i) => s + i.areaHa, 0), 2))}</td><td class="dir">${esc(formatarDuracao(o.tempoEfetivoMin))}</td><td class="dir">${esc(fmtNum(o.calda.volumeLHa, 1))} L/ha</td><td><small>${o.itens.map((i) => `${esc(ds.talhoes.find((t) => t.id === i.talhaoId)?.codigo ?? '?')} ${esc(fmtNum(i.areaHa, 2))}`).join(' · ')}</small></td></tr>`).join('')}
     </tbody></table></div>` : '';
+  // Insumos por talhão (OS com 2+ produtos): marca onde cada produto NÃO entrou; grava na OS junto com o fechamento
+  const semDe = (osId: string, t: string) => f.semProdutos?.[osId]?.[t] ?? ds.ordens.find((o) => o.id === osId)?.itens.find((i) => i.talhaoId === t)?.semProdutos ?? [];
+  const nomeP = (id: string) => ds.produtos.find((x) => x.id === id)?.nome ?? '—';
+  const osIns = [...new Set(f.fazendas.map((z) => z.osId).filter(Boolean))].map((id) => ds.ordens.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.calda.produtos.length >= 2);
+  const insumos = osIns.map((os) => {
+    const areaT = new Map<string, number>();
+    for (const op of p.ops) if (op.osId === os.id) for (const i of op.itens) areaT.set(i.talhaoId, (areaT.get(i.talhaoId) ?? 0) + i.areaHa);
+    const tl = (id: string) => ds.talhoes.find((t) => t.id === id);
+    const prods = os.calda.produtos;
+    const resumo = prods.map((pp) => { const com = os.itens.filter((i) => !semDe(os.id, i.talhaoId).includes(pp.produtoId)); const a = com.reduce((s2, i) => s2 + (areaT.get(i.talhaoId) ?? 0), 0); return { id: pp.produtoId, n: com.length, a }; });
+    const algumFora = resumo.some((x) => x.n < os.itens.length);
+    return `<details class="fch-ins" data-fins-os="${esc(os.id)}" ${algumFora || insAbertos.has(os.id) ? 'open' : ''}><summary><b>${icone('produto', 15)} Insumos por talhão · OS ${esc(os.numero)}</b> <span class="muted">— ${resumo.map((x) => `${esc(nomeP(x.id))}: ${x.n} de ${os.itens.length} talhões · ${esc(fmtNum(x.a, 2))} ha`).join(' · ')}</span></summary>
+      <p class="nota">Desmarque o produto nos talhões em que ele <b>não foi aplicado</b>. Área = estimada neste fechamento. Vale para a OS toda e é gravado junto com o fechamento. Clique no nome do produto para marcar/desmarcar todos.</p>
+      <div class="tabela-rolagem"><table class="tabela tabela-simples fch-ins-tab"><thead><tr><th>Talhão</th><th class="dir">Área (est.)</th>${prods.map((pp) => `<th class="centro"><button type="button" class="btn-link" data-fins-todos="${esc(os.id)}|${esc(pp.produtoId)}">${esc(nomeP(pp.produtoId))}</button></th>`).join('')}</tr></thead><tbody>
+      ${os.itens.map((i) => `<tr><td><b>${esc(tl(i.talhaoId)?.codigo ?? '—')}</b></td><td class="dir">${areaT.get(i.talhaoId) ? esc(fmtNum(areaT.get(i.talhaoId)!, 2)) : '—'}</td>${prods.map((pp) => `<td class="centro"><input type="checkbox" data-fins="${esc(os.id)}|${esc(i.talhaoId)}|${esc(pp.produtoId)}" ${semDe(os.id, i.talhaoId).includes(pp.produtoId) ? '' : 'checked'}></td>`).join('')}</tr>`).join('')}
+      </tbody><tfoot><tr><td>Com o produto</td><td></td>${resumo.map((x) => `<td class="centro"><b>${esc(fmtNum(x.a, 2))} ha</b><small class="bloco">${x.n} de ${os.itens.length}</small></td>`).join('')}</tr></tfoot></table></div></details>`;
+  }).join('');
   host.innerHTML = `<header class="cartao-cab"><div><h2>${icone('ok', 16)} Prévia e conferência</h2><p>${esc(fmtData(f.data))} · nada é gravado antes de confirmar</p></div></header>
     ${p.erros.length ? aviso('critico', `<b>Para gravar, corrija:</b><ul>${p.erros.map((e) => `<li>${esc(e)}</li>`).join('')}</ul>`) : aviso('info', `Pronto para gravar: <b>${p.ops.length}</b> voo(s) e <b>${p.paradas.length}</b> parada(s), ${esc(fmtNum(p.totalFazendas, 2))} ha.`)}
     ${p.substitui.length ? aviso('atencao', `Já existe fechamento de ${esc(fmtData(f.data))} para estes drones (${p.substitui.length} voo(s)). Ao gravar, ele é <b>substituído</b> (não soma).`) : ''}
     ${p.avisos.length ? aviso('atencao', `<b>Conferir:</b><ul>${p.avisos.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>`) : ''}
-    ${matriz}${tempos}${voos}
+    ${matriz}${insumos}${tempos}${voos}
     <div class="fch-rod"><button class="btn btn-pri" data-acao="gravar" ${p.erros.length ? 'disabled' : ''}>${icone('ok', 16)} Gravar fechamento do dia</button></div>`;
 }
 
@@ -195,8 +216,19 @@ function ligar(raiz: HTMLElement) {
     if (el.dataset.z && el.dataset.k === 'volumeLHa') { f.fazendas[Number(el.dataset.z)].volumeLHa = numeroBR(el.value); agendar(); return; }
     if (el.dataset.c) { (f.clima as unknown as Record<string, number | null>)[el.dataset.c] = numeroBR(el.value); agendar(); }
   });
+  raiz.addEventListener('toggle', (e) => {
+    const d = e.target as HTMLDetailsElement;
+    if (d.dataset?.finsOs) { if (d.open) insAbertos.add(d.dataset.finsOs); else insAbertos.delete(d.dataset.finsOs); }
+  }, true);
   raiz.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
+    if (el.dataset.fins) {
+      const [osId, t, pid] = el.dataset.fins.split('|');
+      const atual = new Set(f.semProdutos?.[osId]?.[t] ?? estado.ds.ordens.find((o) => o.id === osId)?.itens.find((i) => i.talhaoId === t)?.semProdutos ?? []);
+      if (el.checked) atual.delete(pid); else atual.add(pid);
+      ((f.semProdutos ??= {})[osId] ??= {})[t] = [...atual];
+      salvar(); desenharPrevia(raiz); return;
+    }
     if (el.dataset.cel) { const v = numeroBR(el.value); if (v === null) delete f.fixas[el.dataset.cel]; else f.fixas[el.dataset.cel] = v; salvar(); desenharPrevia(raiz); return; }
     if (el.dataset.f === 'turnoId') { f.turnoId = el.value; f.liderId = estado.ds.turnos.find((t) => t.id === el.value)?.liderId ?? f.liderId; redesenhar(); return; }
     if (el.dataset.f && el.tagName === 'SELECT') { (f as unknown as Record<string, string>)[el.dataset.f] = el.value; agendar(); return; }
@@ -214,6 +246,15 @@ function ligar(raiz: HTMLElement) {
     if (el.dataset.desc) { const z = f.fazendas[Number(el.dataset.desc)]; z.descontoEm = el.checked ? [...new Set([...z.descontoEm, el.value])] : z.descontoEm.filter((t) => t !== el.value); agendar(); }
   });
   raiz.addEventListener('click', (e) => {
+    const bt = (e.target as HTMLElement).closest('[data-fins-todos]') as HTMLElement | null;
+    if (bt) {
+      const [osId, pid] = bt.dataset.finsTodos!.split('|');
+      const os = estado.ds.ordens.find((o) => o.id === osId); if (!os) return;
+      const semNoT = (t: string) => new Set(f.semProdutos?.[osId]?.[t] ?? os.itens.find((i) => i.talhaoId === t)?.semProdutos ?? []);
+      const tirar = os.itens.every((i) => !semNoT(i.talhaoId).has(pid)); // todos marcados → desmarca todos; senão marca todos
+      for (const i of os.itens) { const s2 = semNoT(i.talhaoId); if (tirar) s2.add(pid); else s2.delete(pid); ((f.semProdutos ??= {})[osId] ??= {})[i.talhaoId] = [...s2]; }
+      salvar(); desenharPrevia(raiz); return;
+    }
     const b = (e.target as HTMLElement).closest('[data-acao]') as HTMLElement | null;
     if (!b) return;
     const a = b.dataset.acao, i = Number(b.dataset.i), j = Number(b.dataset.j);
@@ -241,7 +282,12 @@ function ligar(raiz: HTMLElement) {
       case 'importar-kml': abrirImportKml(raiz); return;
       case 'cruzamento': abrirCruzamento(raiz); return;
       case 'gravar': {
-        const erro = alterar((ds) => gravarFechamento(ds, f, novoId, new Date().toISOString().slice(0, 19)));
+        const erro = alterar((ds) => {
+          const e2 = gravarFechamento(ds, f, novoId, new Date().toISOString().slice(0, 19));
+          if (e2) return e2;
+          for (const [osId, m] of Object.entries(f.semProdutos ?? {})) if (f.fazendas.some((z) => z.osId === osId)) gravarSemProdutos(ds, osId, m);
+          return null;
+        });
         if (erro) { toast(erro, 'erro'); desenharPrevia(raiz); return; }
         const dia = f.data;
         try { localStorage.setItem(`${PREFIXO}diario`, JSON.stringify({ dia, filtro: { turnoId: '', liderId: '', campanhaId: '' } })); } catch { /* opcional */ }
