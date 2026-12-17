@@ -31,7 +31,8 @@ export function renderOrdens(raiz: HTMLElement) {
     const { ds, filtros } = estado;
     const apl = aplicadoPorItem(aplicacoes(ds));
     const aplOS = (o: OrdemServico) => o.itens.reduce((s, i) => s + (apl.get(chaveItem(o.id, i.talhaoId)) ?? 0), 0);
-    const lista = ds.ordens.filter((o) => (!filtros.campanhaId || o.campanhaId === filtros.campanhaId) && (!filtros.unidadeId || o.unidadeId === filtros.unidadeId) && (!filtros.fazendaId || o.fazendaId === filtros.fazendaId));
+    const lista = ds.ordens.filter((o) => (!filtros.campanhaId || o.campanhaId === filtros.campanhaId) && (!filtros.unidadeId || o.unidadeId === filtros.unidadeId) && (!filtros.fazendaId || o.fazendaId === filtros.fazendaId)
+      && (!filtros.situacaoOS || (filtros.situacaoOS === 'abertas' ? o.status === 'aberta' || o.status === 'em_execucao' : o.status === filtros.situacaoOS)));
     tabela<OrdemServico>(host, lista, [
       { id: 'num', titulo: 'OS', valor: (o) => o.numero, render: (o) => `<b>${esc(o.numero)}</b><small class="bloco">${esc(nome.campanha(o.campanhaId))}</small>` },
       { id: 'faz', titulo: 'Fazenda', valor: (o) => nome.fazenda(o.fazendaId), render: (o) => `${esc(nome.fazenda(o.fazendaId))}<small class="bloco">${esc(nome.unidade(o.unidadeId))}</small>` },
@@ -44,7 +45,7 @@ export function renderOrdens(raiz: HTMLElement) {
       { id: 'ac', titulo: '', valor: () => null, render: (o) => acoesLinha('ordem', o.id) },
     ], { aoClicar: detalheOS, placeholderBusca: 'Buscar OS, fazenda, campanha…', ordemInicial: { coluna: 'num', dir: 'asc' } });
   };
-  barraFiltros(raiz.querySelector('#os-filtros') as HTMLElement, desenhar, ['campanhaId', 'unidadeId', 'fazendaId']);
+  barraFiltros(raiz.querySelector('#os-filtros') as HTMLElement, desenhar, ['campanhaId', 'unidadeId', 'fazendaId', 'situacaoOS']);
   desenhar();
 }
 

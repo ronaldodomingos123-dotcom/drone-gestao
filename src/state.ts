@@ -22,7 +22,7 @@ export function filtrosPadrao(): Filtros {
   const ds = estado.ds;
   const datas = ds ? [...ds.operacoes.map((o) => o.data), ...ds.campanhas.map((c) => c.inicio)].filter((d) => d && d <= hoje).sort() : [];
   const ultimaOp = ds ? ds.operacoes.reduce((m, o) => (o.data > m ? o.data : m), '') : '';
-  return { de: datas[0] ?? addDias(hoje, -30), ate: ultimaOp > hoje ? ultimaOp : hoje, campanhaId: '', unidadeId: '', fazendaId: '', osId: '', aeronaveId: '', pilotoId: '', turnoId: '', liderId: '', status: '' };
+  return { de: datas[0] ?? addDias(hoje, -30), ate: ultimaOp > hoje ? ultimaOp : hoje, campanhaId: '', unidadeId: '', fazendaId: '', osId: '', aeronaveId: '', pilotoId: '', turnoId: '', liderId: '', status: '', situacaoOS: '' };
 }
 
 export function carregarEstado() {

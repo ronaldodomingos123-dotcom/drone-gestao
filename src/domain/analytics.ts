@@ -22,6 +22,8 @@ export interface Filtros {
   turnoId: string;
   liderId: string;
   status: '' | StatusOperacao;
+  /** Situação da OS (tela Ordens de serviço): '' = todas; 'abertas' = aberta + em execução. */
+  situacaoOS?: '' | 'abertas' | 'aberta' | 'em_execucao' | 'concluida' | 'cancelada';
 }
 
 export function indexar<T extends { id: string }>(xs: T[]): Map<string, T> {

@@ -55,6 +55,7 @@ export function barraFiltros(host: HTMLElement, aoMudar: () => void, campos: (ke
       turnoId: `<label class="f-campo"><span>Turno</span><select data-f="turnoId">${opt('', 'Todos', f.turnoId)}${ds.turnos.map((t) => opt(t.id, `${t.nome} (${t.periodo.toLowerCase()})`, f.turnoId)).join('')}</select></label>`,
       liderId: `<label class="f-campo"><span>Líder do turno</span><select data-f="liderId">${opt('', 'Todos', f.liderId)}${lideres.map((l) => opt(l.id, l.nome, f.liderId)).join('')}</select></label>`,
       pilotoId: `<label class="f-campo"><span>Operador</span><select data-f="pilotoId">${opt('', 'Todos', f.pilotoId)}${pilotos.map((p) => opt(p.id, p.nome, f.pilotoId)).join('')}</select></label>`,
+      situacaoOS: `<label class="f-campo"><span>Situação da OS</span><select data-f="situacaoOS">${opt('', 'Todas', f.situacaoOS ?? '')}${opt('abertas', 'Em aberto (a aplicar)', f.situacaoOS ?? '')}${opt('aberta', 'Aberta (não iniciada)', f.situacaoOS ?? '')}${opt('em_execucao', 'Em execução', f.situacaoOS ?? '')}${opt('concluida', 'Concluída', f.situacaoOS ?? '')}${opt('cancelada', 'Cancelada', f.situacaoOS ?? '')}</select></label>`,
       status: `<label class="f-campo"><span>Status da operação</span><select data-f="status">${opt('', 'Todos', f.status)}${(['concluida', 'parcial', 'impedida_clima', 'em_andamento'] as const).map((s) => opt(s, rotuloStatusOp(s), f.status)).join('')}</select></label>`,
     };
     const aberto = host.classList.contains('aberto');
