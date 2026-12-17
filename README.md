@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Fechamento do dia: insumos por talhão na prévia (v1.16.1)
+
+- Na **Prévia e conferência**, para cada OS do dia com 2+ produtos, quadro **"Insumos por talhão · OS …"** com a área estimada do fechamento por talhão: desmarca o produto onde não entrou e o rodapé mostra a área com cada produto. Ao gravar o fechamento, a marcação vai para a OS (`gravarSemProdutos`, com Histórico); a janela Aplicado da OS usa o mesmo dado. Teste: `tests/e2e/insumo_fechamento.py` (10).
+
 ## Insumos por talhão ao fechar a área (v1.16.0)
 
 - Na janela **Aplicado da OS**, com 2+ produtos na calda, quadro **"Insumos por talhão"**: desmarca o produto nos talhões em que não foi aplicado (ex.: OS com 2 tratamentos, talhões sem ALTACOR). Grava em `ItemOS.semProdutos`, registra no Histórico e aparece no detalhe da OS. Relatório "Produtos aplicados", ficha da operação, Diário, consumo/dose de Produtos e insumos e o Mapa (quadro do talhão e filtro por produto) contam o produto só nos talhões que o receberam (`src/domain/insumoTalhao.ts`). A área aplicada da OS não muda. Testes: `tests/calc.test.ts` (86), `tests/e2e/insumo_talhao.py` (9).
