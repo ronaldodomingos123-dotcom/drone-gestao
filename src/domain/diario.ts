@@ -6,6 +6,7 @@
  * meia-noite continua contando no dia de início).
  */
 import type { Indices } from './analytics';
+import { areaComProduto } from './insumoTalhao';
 import { minutosParadasRelogio, ultimo, aplicacoes, aplicadoPorItem, areaObstaculo, areaOperacao, areaPlanejadaOS, duracaoParadaMin, duracaoTotalMin, hhmmParaMin, isoLocalParaMin, quantidadeTotal, somaParadasMin } from './calc';
 import type { Dataset, LeituraClima, MotivoParada, Operacao, UnidadeDose } from './types';
 import { MOTIVOS_CLIMATICOS } from './types';
@@ -156,8 +157,9 @@ export function resumoDia(ds: Dataset, idx: Indices, data: string, f: FiltroDia)
   // Produtos: dose ponderada pela área (se doses diferirem entre operações) e quantidade total do dia
   const mp = new Map<string, { produtoId: string; somaDoseArea: number; area: number; unidade: UnidadeDose; lotes: Set<string>; camps: Set<string> }>();
   for (const op of ops) {
-    const a = areaOperacao(op);
     for (const p of op.calda.produtos) {
+      const a = areaComProduto(ds, op, p.produtoId);
+      if (!(a > 0)) continue;
       const r = mp.get(p.produtoId) ?? { produtoId: p.produtoId, somaDoseArea: 0, area: 0, unidade: p.unidade, lotes: new Set(), camps: new Set() };
       r.camps.add(op.campanhaId);
       r.somaDoseArea += (p.doseReal ?? p.dosePlanejada) * a; r.area += a;

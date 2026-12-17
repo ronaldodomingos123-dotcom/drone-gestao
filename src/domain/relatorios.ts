@@ -3,6 +3,7 @@
  * valores numéricos crus); a tela, o CSV, o Excel e o PDF apenas formatam. Assim os quatro mostram
  * exatamente os mesmos números, e os números são os mesmos do painel (mesmas funções de cálculo).
  */
+import { areaComProduto, recebeuProduto } from './insumoTalhao';
 import { planoProgramacao } from './programacao';
 import { areaPorDia, areaPorSemana, criarIndices, filtrarLancamentos, filtrarOperacoes, ordensNoEscopo, temposOperacao, type Filtros, type Indices } from './analytics';
 import {
@@ -486,7 +487,10 @@ function relProdutos(c: Ctx, produtoId: string): Relatorio {
       if (!(it.areaHa > 0)) continue;
       if (!prods.length) { if (!produtoId) semProduto += it.areaHa; continue; }
       const tl = ds.talhoes.find((x) => x.id === it.talhaoId);
-      prods.forEach((p, k) => {
+      // produto não aplicado neste talhão (marcado ao fechar a área) não entra
+      const prodsIt = prods.filter((p) => recebeuProduto(ds, g.osId, it.talhaoId, p.produtoId));
+      if (!prodsIt.length) { if (!produtoId) semProduto += it.areaHa; continue; }
+      prodsIt.forEach((p, k) => {
         const pr = ds.produtos.find((x) => x.id === p.produtoId);
         const dose = p.doseReal ?? p.dosePlanejada;
         const q = quantidadeTotal(dose, p.unidade, it.areaHa);
@@ -569,7 +573,7 @@ function relTecnico(c: Ctx, opId: string): Relatorio {
     linhas: op.itens.map((i) => { const tl = ds.talhoes.find((x) => x.id === i.talhaoId); return [tl?.geral ? 'GERAL' : tl?.codigo ?? '—', tl?.zona ?? '', os?.itens.find((x) => x.talhaoId === i.talhaoId)?.areaPlanejadaHa ?? null, round(i.areaHa, 4)]; }) });
   totalizar(r.secoes[1]);
   r.secoes.push({ titulo: `Calda${op.calda.tratamento ? ` — ${op.calda.tratamento}` : ''} (volume ${String(op.calda.volumeLHa).replace('.', ',')} L/ha)`, colunas: [{ titulo: 'Produto', tipo: 'texto' }, { titulo: 'Código', tipo: 'texto' }, { titulo: 'Dose planejada', tipo: 'dose' }, { titulo: 'Dose real', tipo: 'dose' }, { titulo: 'Unidade', tipo: 'texto' }, { titulo: 'Quantidade total', tipo: 'num', casas: 3 }, { titulo: 'Un.', tipo: 'texto' }, { titulo: 'Lote', tipo: 'texto' }],
-    linhas: op.calda.produtos.map((p) => { const q = quantidadeTotal(p.doseReal ?? p.dosePlanejada, p.unidade, area); return [n.produto(p.produtoId), ds.produtos.find((x) => x.id === p.produtoId)?.codigo ?? '', p.dosePlanejada, p.doseReal, p.unidade, q?.valor ?? null, q?.unidade ?? '', p.lote ?? '']; }),
+    linhas: op.calda.produtos.map((p) => { const q = quantidadeTotal(p.doseReal ?? p.dosePlanejada, p.unidade, areaComProduto(ds, op, p.produtoId)); return [n.produto(p.produtoId), ds.produtos.find((x) => x.id === p.produtoId)?.codigo ?? '', p.dosePlanejada, p.doseReal, p.unidade, q?.valor ?? null, q?.unidade ?? '', p.lote ?? '']; }),
     nota: `Volume total de calda: ${(op.calda.volumeLHa * area).toFixed(0)} L para ${area.toFixed(2).replace('.', ',')} ha.` });
   r.secoes.push(ficha('Parâmetros de voo e tempos', [
     ['Velocidade (m/s)', op.velocidadeMs ?? null, 'num'], ['Altura de voo (m)', op.alturaVooM ?? null, 'num'], ['Faixa (m)', op.faixaM ?? null, 'num'],

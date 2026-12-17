@@ -3,6 +3,7 @@
  * Programado = itens das OS não canceladas da campanha; aplicado = operações + lançamentos dessas OS.
  * O desenho junta isso aos contornos da camada base pela chave zona (= código da fazenda) + número do talhão.
  */
+import { areaComProduto, recebeuProduto } from './insumoTalhao';
 import { aplicadoPorItem, chaveItem, quantidadeTotal, round } from './calc';
 import type { Calda, Dataset } from './types';
 
@@ -38,8 +39,10 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
   const leva = (c: Calda | undefined) => !produtoId || !!c?.produtos.some((p) => p.produtoId === produtoId);
   const caldaDaOS = new Map(ds.ordens.map((o) => [o.id, o.calda]));
   const comProd = (r: { osId: string; calda?: Calda }) => leva('aeronaveId' in r ? r.calda : caldaDaOS.get(r.osId));
-  const opsP = ds.operacoes.filter(comProd);
-  const lancP = (ds.lancamentos ?? []).filter(comProd);
+  // com produto escolhido: talhão marcado "sem este produto" ao fechar a área não conta
+  const soComProd = <T extends { osId: string; itens: { talhaoId: string; areaHa: number }[] }>(r: T): T => (produtoId ? { ...r, itens: r.itens.filter((i) => recebeuProduto(ds, r.osId, i.talhaoId, produtoId)) } : r);
+  const opsP = ds.operacoes.filter(comProd).map(soComProd);
+  const lancP = (ds.lancamentos ?? []).filter(comProd).map(soComProd);
   const osComApl = new Set([...opsP, ...lancP].map((r) => r.osId));
   const daCamp = ds.ordens.filter((o) => o.status !== 'cancelada' && o.campanhaId === campanhaId && (leva(o.calda) || osComApl.has(o.id)));
   const idsCamp = new Set(daCamp.map((o) => o.id));
@@ -60,16 +63,19 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
   const pega = (talhaoId: string, fz: string) => info.get(talhaoId) ?? info.set(talhaoId, { talhaoId, fazendaId: fz, situacao: 'fora', programadoHa: 0, aplicadoHa: 0, pct: null, os: [], ultimaData: null, drones: [], produtos: [], ultimaGeral: null }).get(talhaoId)!;
   const obst = new Set<string>();
   for (const o of ordens) for (const it of o.itens) {
+    if (produtoId && !recebeuProduto(ds, o.id, it.talhaoId, produtoId)) continue;
     const x = pega(it.talhaoId, o.fazendaId); x.programadoHa += it.areaPlanejadaHa; if (!x.os.includes(o.numero)) x.os.push(o.numero);
     if (o.concluidaManual && (apl.get(chaveItem(o.id, it.talhaoId)) ?? 0) < it.areaPlanejadaHa * 0.95) obst.add(it.talhaoId);
   }
   for (const [k, v] of apl) { const [osId, t] = k.split('|'); pega(t, fazDaOS.get(osId) ?? '').aplicadoHa += v; }
   const prodTal = new Map<string, Map<string, { nome: string; dose: number; unidade: string }>>();
-  const anotar = (t: string, c: Calda | undefined) => { for (const p of c?.produtos ?? []) (prodTal.get(t) ?? prodTal.set(t, new Map()).get(t)!).set(p.produtoId, { nome: nomeProd(p.produtoId)?.nome ?? '—', dose: p.doseReal ?? p.dosePlanejada, unidade: p.unidade }); };
+  const anotar = (t: string, c: Calda | undefined, osId: string) => { for (const p of (c?.produtos ?? []).filter((q) => recebeuProduto(ds, osId, t, q.produtoId))) (prodTal.get(t) ?? prodTal.set(t, new Map()).get(t)!).set(p.produtoId, { nome: nomeProd(p.produtoId)?.nome ?? '—', dose: p.doseReal ?? p.dosePlanejada, unidade: p.unidade }); };
   const usados = new Map<string, ProdutoCampanha>();
-  const somar = (osId: string, c: Calda | undefined, area: number) => {
+  const somar = (osId: string, c: Calda | undefined, reg: { osId: string; itens: { talhaoId: string; areaHa: number }[] }) => {
     if (fazendaId && fazDaOS.get(osId) !== fazendaId) return;
     for (const p of c?.produtos ?? []) {
+      const area = areaComProduto(ds, { osId, itens: reg.itens.filter((i) => i.areaHa > 0) }, p.produtoId);
+      if (!(area > 0)) continue;
       const pr = nomeProd(p.produtoId); const q = quantidadeTotal(p.doseReal ?? p.dosePlanejada, p.unidade, area); const k = `${p.produtoId}|${p.unidade}`;
       const u = usados.get(k) ?? usados.set(k, { produtoId: p.produtoId, nome: pr?.nome ?? '—', codigo: pr?.codigo ?? '', classe: pr?.classe ?? '', dose: null, unidadeDose: p.unidade, quantidade: 0, unidade: q?.unidade ?? '', areaHa: 0 }).get(k)!;
       u.quantidade += q?.valor ?? 0; u.areaHa += area;
@@ -78,21 +84,21 @@ export function situacaoCampanha(ds: Dataset, campanhaId: string, fazendaId = ''
   for (const op of opsP) {
     if (!osIds.has(op.osId) || !dentro(op.data)) continue;
     const ac = ds.aeronaves.find((a) => a.id === op.aeronaveId)?.identificacao ?? '';
-    somar(op.osId, op.calda, op.itens.reduce((t, i) => t + (i.areaHa > 0 ? i.areaHa : 0), 0));
+    somar(op.osId, op.calda, op);
     for (const it of op.itens) {
       if (!(it.areaHa > 0)) continue;
       const x = pega(it.talhaoId, fazDaOS.get(op.osId) ?? '');
-      anotar(it.talhaoId, op.calda);
+      anotar(it.talhaoId, op.calda, op.osId);
       if ((x.ultimaData ?? '') < op.data) x.ultimaData = op.data;
       if (ac && !x.drones.includes(ac)) x.drones.push(ac);
     }
   }
   for (const l of lancP) {
     if (!osIds.has(l.osId) || !dentro(l.data)) continue;
-    somar(l.osId, caldaOS.get(l.osId), l.itens.reduce((t, i) => t + (i.areaHa > 0 ? i.areaHa : 0), 0));
-    for (const it of l.itens) if (it.areaHa > 0) { const x = pega(it.talhaoId, fazDaOS.get(l.osId) ?? ''); if (!prodTal.has(it.talhaoId)) anotar(it.talhaoId, caldaOS.get(l.osId)); if ((x.ultimaData ?? '') < l.data) x.ultimaData = l.data; }
+    somar(l.osId, caldaOS.get(l.osId), l);
+    for (const it of l.itens) if (it.areaHa > 0) { const x = pega(it.talhaoId, fazDaOS.get(l.osId) ?? ''); if (!prodTal.has(it.talhaoId)) anotar(it.talhaoId, caldaOS.get(l.osId), l.osId); if ((x.ultimaData ?? '') < l.data) x.ultimaData = l.data; }
   }
-  for (const o of ordens) for (const it of o.itens) if (!prodTal.has(it.talhaoId)) anotar(it.talhaoId, o.calda);
+  for (const o of ordens) for (const it of o.itens) if (!prodTal.has(it.talhaoId)) anotar(it.talhaoId, o.calda, o.id);
   for (const x of info.values()) {
     x.programadoHa = round(x.programadoHa, 2); x.aplicadoHa = round(x.aplicadoHa, 2);
     x.pct = x.programadoHa > 0 ? round(x.aplicadoHa / x.programadoHa, 4) : null;

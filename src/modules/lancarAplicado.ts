@@ -30,6 +30,16 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
   for (const l of lancAnt) for (const i of l.itens) fixoT.set(i.talhaoId, (fixoT.get(i.talhaoId) ?? 0) + i.areaHa);
   const tlFix = sit.talhoes.map((t) => ({ ...t, voos: fixoT.get(t.talhaoId) ?? 0 }));
   const marcadoAntes = (id: string) => (atualPorTalhao.get(id) ?? 0) < (sit.talhoes.find((t) => t.talhaoId === id)!.programado - 0.005) && atualTotal > 0;
+  // Insumos por talhão: com 2+ produtos na calda, marca em quais talhões cada produto NÃO entrou
+  const prods = os.calda.produtos;
+  const semAntes = new Map(os.itens.map((i) => [i.talhaoId, new Set(i.semProdutos ?? [])]));
+  const nomeP = (id: string) => ds.produtos.find((x) => x.id === id)?.nome ?? '—';
+  const insumosHTML = () => prods.length < 2 ? '' : `
+      <h3 class="sec-tit">${icone('produto', 16)} Insumos por talhão</h3>
+      <p class="nota">Desmarque o produto nos talhões em que ele <b>não foi aplicado</b> (ex.: tratamento sem ALTACOR). Consumo, mapa e relatórios passam a contar o produto só nos talhões marcados. Clique no nome do produto para marcar/desmarcar todos.</p>
+      <div class="tabela-rolagem"><table class="tab-talhoes lanc-insumos"><thead><tr><th>Zona</th><th>Talhão</th>${prods.map((p) => `<th class="centro"><button type="button" class="btn-link" data-ins-todos="${esc(p.produtoId)}" title="Marcar/desmarcar em todos os talhões">${esc(nomeP(p.produtoId))}</button></th>`).join('')}</tr></thead>
+      <tbody>${sit.talhoes.map((t) => `<tr data-ins="${esc(t.talhaoId)}"><td>${esc(tal(t.talhaoId)?.zona ?? '—')}</td><td><b>${esc(tal(t.talhaoId)?.codigo ?? '—')}</b></td>${prods.map((p) => `<td class="centro"><input type="checkbox" data-ins-p="${esc(p.produtoId)}" aria-label="${esc(nomeP(p.produtoId))} no talhão ${esc(tal(t.talhaoId)?.codigo ?? '')}" ${semAntes.get(t.talhaoId)?.has(p.produtoId) ? '' : 'checked'}></td>`).join('')}</tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2"><b>Talhões com o produto</b></td>${prods.map((p) => `<td class="centro" data-ins-tot="${esc(p.produtoId)}"></td>`).join('')}</tr></tfoot></table></div>`;
   const m = abrirModal(`Aplicado · OS ${os.numero} · ${nome.fazenda(os.fazendaId)}`, `
     <div class="lanc">
       <div class="chips-info"><span>Programado <b>${esc(fmtNum(plan, 2))} ha</b></span><span>Registrado em voos <b>${esc(fmtNum(sit.voos, 2))} ha</b></span>${sit.lancado > 0 ? `<span>Aplicado anterior importado <b>${esc(fmtNum(sit.lancado, 2))} ha</b></span>` : ''}</div>
@@ -42,11 +52,15 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
       <div class="tabela-rolagem"><table class="tab-talhoes lanc-tab"><thead><tr><th>Zona</th><th>Talhão</th><th class="num">Programado</th><th class="num">Voos</th><th class="centro">Desconto aqui</th><th class="num">Aplicado</th><th class="num">Desconto</th></tr></thead>
       <tbody>${sit.talhoes.map((t) => `<tr data-t="${esc(t.talhaoId)}"><td>${esc(tal(t.talhaoId)?.zona ?? '—')}</td><td><b>${esc(tal(t.talhaoId)?.codigo ?? '—')}</b></td><td class="num">${esc(fmtNum(t.programado, 2))}</td><td class="num">${t.voos ? esc(fmtNum(t.voos, 2)) : '—'}</td><td class="centro"><input type="checkbox" data-l="desc" ${marcadoAntes(t.talhaoId) ? 'checked' : ''} aria-label="Desconto neste talhão"></td><td class="num"><input data-l="apl" inputmode="decimal" value="${esc(fmtNum(atualPorTalhao.get(t.talhaoId) ?? 0, 2))}" aria-label="Aplicado no talhão"></td><td class="num" data-l="dsc">—</td></tr>`).join('')}</tbody>
       <tfoot><tr><td colspan="2"><b>Total</b> · ${sit.talhoes.length} talhão(ões)</td><td class="num">${esc(fmtNum(plan, 2))}</td><td class="num">${esc(fmtNum(sit.voos, 2))}</td><td></td><td class="num" data-l="t-apl"></td><td class="num" data-l="t-dsc"></td></tr></tfoot></table></div>
+      ${insumosHTML()}
       <label class="chk campo-largo lanc-concluir"><input type="checkbox" data-l="concluir" ${opcoes.concluir || os.concluidaManual ? 'checked' : ''}><span>Concluir a OS<small>O que faltar para o programado fica registrado como <b>obstáculo</b>.</small></span></label>
       <div data-l="msgs"></div>
     </div>`, { largura: 'lg', rodapeHTML: '<button class="btn btn-sec" data-fechar>Cancelar</button><button class="btn btn-pri" data-l="salvar">Salvar aplicado</button>' });
   const r = m.el;
   const q = <T extends HTMLElement>(k: string) => r.querySelector(`[data-l="${k}"]`) as T;
+  const lerSem = () => new Map([...r.querySelectorAll<HTMLTableRowElement>('tr[data-ins]')].map((tr) => [tr.dataset.ins!, [...tr.querySelectorAll<HTMLInputElement>('[data-ins-p]')].filter((c) => !c.checked).map((c) => c.dataset.insP!)]));
+  const totIns = () => { for (const p of prods) { const cs = [...r.querySelectorAll<HTMLInputElement>(`[data-ins-p="${p.produtoId}"]`)]; const el = r.querySelector(`[data-ins-tot="${p.produtoId}"]`); if (el) el.textContent = `${cs.filter((c) => c.checked).length} de ${cs.length}`; } };
+  totIns();
   const linhas = () => [...r.querySelectorAll<HTMLTableRowElement>('tbody tr[data-t]')];
   const lerAlvo = () => new Map(linhas().map((tr) => [tr.dataset.t!, numeroBR((tr.querySelector('[data-l="apl"]') as HTMLInputElement).value) ?? 0]));
   const totais = () => {
@@ -80,6 +94,8 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
     if (!b) return;
     const k = b.dataset.l;
     if (k === 'salvar') {
+      const sem = lerSem();
+      const mudouIns = [...sem].some(([t, ps]) => { const a = semAntes.get(t) ?? new Set(); return ps.length !== a.size || ps.some((x) => !a.has(x)); });
       const { ta } = totais();
       const alvo = lerAlvo();
       const concluir = q<HTMLInputElement>('concluir').checked;
@@ -89,6 +105,12 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
       const erro = alterar((d) => {
         if (mudou) { const e = redistribuirEstimados(d, osId, alvo); if (e) return e; }
         const o = d.ordens.find((x) => x.id === osId)!;
+        if (mudouIns) {
+          for (const it of o.itens) { const ps = sem.get(it.talhaoId); if (!ps) continue; if (ps.length) it.semProdutos = ps; else delete it.semProdutos; }
+          const cod = (t: string) => d.talhoes.find((x) => x.id === t)?.codigo ?? t;
+          const desc = prods.map((p) => { const ts = o.itens.filter((i) => i.semProdutos?.includes(p.produtoId)).map((i) => cod(i.talhaoId)); return ts.length ? `${nomeP(p.produtoId)} não aplicado em ${ts.length} talhão(ões): ${ts.join(', ')}` : ''; }).filter(Boolean);
+          registrar(d, { entidade: 'ordem', entidadeId: osId, acao: 'editar', resumo: `OS ${o.numero} · insumos por talhão: ${desc.join(' · ') || 'todos os produtos em todos os talhões'}` });
+        }
         if (concluir && !o.concluidaManual) {
           o.concluidaManual = true;
           registrar(d, { entidade: 'ordem', entidadeId: osId, acao: 'concluir', resumo: `OS ${o.numero} concluída: ${fmtNum(ta, 2)} de ${fmtNum(plan, 2)} ha · obstáculo ${fmtNum(Math.max(0, plan - ta), 2)} ha` });
@@ -98,7 +120,7 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
       if (erro) { q<HTMLElement>('msgs').innerHTML = aviso('critico', esc(erro)); return; }
       m.fechar();
       const obst = Math.max(0, plan - ta);
-      toast(`Aplicado: ${fmtNum(ta, 2)} de ${fmtNum(plan, 2)} ha${concluir ? ` · OS concluída · obstáculo ${fmtNum(obst, 2)} ha` : ''}.`, 'ok');
+      toast(`Aplicado: ${fmtNum(ta, 2)} de ${fmtNum(plan, 2)} ha${mudouIns ? ' · insumos por talhão salvos' : ''}${concluir ? ` · OS concluída · obstáculo ${fmtNum(obst, 2)} ha` : ''}.`, 'ok');
       redesenhar();
     }
   });
@@ -106,6 +128,14 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
     const el = e.target as HTMLElement;
     if (el.dataset.l === 'apl') totais();
   });
-  r.addEventListener('change', (e) => { if ((e.target as HTMLElement).dataset.l === 'desc') distribuir(); });
+  r.addEventListener('change', (e) => { const el = e.target as HTMLElement; if (el.dataset.l === 'desc') distribuir(); if (el.dataset.insP) totIns(); });
+  r.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('[data-ins-todos]') as HTMLElement | null;
+    if (!b) return;
+    const cs = [...r.querySelectorAll<HTMLInputElement>(`[data-ins-p="${b.dataset.insTodos}"]`)];
+    const marcar = cs.some((c) => !c.checked);
+    cs.forEach((c) => { c.checked = marcar; });
+    totIns();
+  });
   totais();
 }

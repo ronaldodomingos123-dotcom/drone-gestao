@@ -1,3 +1,4 @@
+import { areaComProduto } from '../domain/insumoTalhao';
 import { filtrarOperacoes, temposOperacao } from '../domain/analytics';
 import { areaOperacao, desvioDosePct, duracaoParadaMin, duracaoTotalMin, formatarDuracao, hhmmParaMin, produtividadeEfetiva, produtividadeOperacional, quantidadeTotal, somaParadasMin, volumeTotalCalda } from '../domain/calc';
 import { avaliarLeitura } from '../domain/validation';
@@ -108,7 +109,7 @@ export function abrirDetalheOperacao(op: Operacao) {
       ${op.calda.produtos.map((p) => {
         const pr = ds.produtos.find((x) => x.id === p.produtoId);
         const dv = desvioDosePct(p.dosePlanejada, p.doseReal);
-        const q = quantidadeTotal(p.doseReal ?? p.dosePlanejada, p.unidade, area);
+        const q = quantidadeTotal(p.doseReal ?? p.dosePlanejada, p.unidade, areaComProduto(ds, op, p.produtoId));
         return `<tr><td>${esc(pr?.nome ?? '—')}</td><td>${esc(pr?.classe ?? '—')}</td><td class="dir">${esc(fmtNum(p.dosePlanejada, 3))} ${esc(p.unidade)}</td><td class="dir">${p.doseReal === null ? '—' : `${esc(fmtNum(p.doseReal, 3))} ${esc(p.unidade)}`}</td><td class="dir ${dv !== null && Math.abs(dv) > 10 ? 'txt-critico' : ''}">${dv === null ? '—' : esc(`${dv > 0 ? '+' : ''}${fmtPct(dv)}`)}</td><td class="dir">${q ? `${esc(fmtNum(q.valor, 2))} ${q.unidade}` : '—'}</td><td>${esc(p.lote || '—')}</td></tr>`;
       }).join('')}
     </tbody></table>

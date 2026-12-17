@@ -1598,3 +1598,39 @@ test('sequência: Renumerar refaz 1..N na ordem atual, em aberto primeiro, sem m
   assert.equal(ordemExibicao(ordemMestra(ds)).map((o) => `${o.id}${o.sequenciaGeral}`).join(' '), 'C1 D2 E3 A4 B5');
   assert.equal(renumerarSequencia(ds), 0, 'já numerado: nada muda');
 });
+
+import { areaComProduto } from '../src/domain/insumoTalhao';
+import { situacaoCampanha } from '../src/domain/mapaAplicacao';
+import { resumoDia } from '../src/domain/diario';
+test('insumo por talhão: produto marcado "não aplicado" num talhão sai do consumo, do relatório, do Diário e do mapa', () => {
+  const ds = gerarDemo();
+  // uma OS com 2+ produtos e voos em 2+ talhões
+  const op = ds.operacoes.find((o) => o.calda.produtos.length >= 2 && o.itens.filter((i) => i.areaHa > 0).length >= 2)!;
+  assert.ok(op, 'demo tem operação com 2 produtos em 2 talhões');
+  const os = ds.ordens.find((o) => o.id === op.osId)!;
+  const prod = op.calda.produtos[1].produtoId, outro = op.calda.produtos[0].produtoId;
+  const tSem = op.itens.find((i) => i.areaHa > 0)!.talhaoId;
+  const aTodo = op.itens.reduce((s, i) => s + i.areaHa, 0);
+  const aSem = op.itens.filter((i) => i.talhaoId === tSem).reduce((s, i) => s + i.areaHa, 0);
+  // antes
+  const f: Filtros = { de: '2026-01-01', ate: '2026-12-31', campanhaId: '', unidadeId: '', fazendaId: '', osId: '', aeronaveId: '', pilotoId: '', turnoId: '', liderId: '', status: '' };
+  const relAntes = gerarRelatorio(ds, 'produtos', f, 'x', '2026-12-17T10:00');
+  const diaAntes = resumoDia(ds, criarIndices(ds), op.data, {} as never);
+  os.itens.find((i) => i.talhaoId === tSem)!.semProdutos = [prod];
+  ds.ordens = [...ds.ordens]; // índice novo (cache por referência)
+  assert.equal(Math.round(areaComProduto(ds, op, prod) * 1e4), Math.round((aTodo - aSem) * 1e4));
+  assert.equal(Math.round(areaComProduto(ds, op, outro) * 1e4), Math.round(aTodo * 1e4), 'o outro produto continua na área toda');
+  // relatório "Produtos aplicados": nenhuma linha do produto nesse talhão dessa OS
+  const relDepois = gerarRelatorio(ds, 'produtos', f, 'x', '2026-12-17T10:00');
+  const linhas = (r: ReturnType<typeof gerarRelatorio>) => r.secoes.find((s) => s.aba)!.linhas;
+  assert.ok(linhas(relDepois).length < linhas(relAntes).length, 'linhas do produto no talhão saem da base');
+  // Diário: área do produto no dia diminui exatamente a área do talhão
+  const diaDepois = resumoDia(ds, criarIndices(ds), op.data, {} as never);
+  const ap = (d: typeof diaAntes) => d.produtos.find((p) => p.produtoId === prod)?.area ?? 0;
+  assert.equal(Math.round((ap(diaAntes) - ap(diaDepois)) * 1e4), Math.round(aSem * 1e4));
+  // mapa filtrado pelo produto: o talhão marcado deixa de contar
+  const sc = situacaoCampanha(ds, os.campanhaId, '', undefined, prod);
+  assert.ok(!(sc.info.get(tSem)?.os ?? []).includes(os.numero), 'com o produto filtrado, o talhão marcado não é pintado por esta OS');
+  const scSem = situacaoCampanha(ds, os.campanhaId, '', undefined, outro);
+  assert.ok((scSem.info.get(tSem)?.os ?? []).includes(os.numero), 'para o outro produto o talhão continua');
+});

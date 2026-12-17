@@ -107,6 +107,8 @@ export interface ItemOS {
   /** Desconto PREVISTO (obstáculo conhecido antes da aplicação). Só informativo: o obstáculo real
    *  é apurado ao concluir a OS (programado − aplicado). */
   naoAplicadoHa?: number;
+  /** Produtos da calda da OS que NÃO foram aplicados neste talhão (marcado ao fechar a área). */
+  semProdutos?: ID[];
 }
 
 export interface OrdemServico {

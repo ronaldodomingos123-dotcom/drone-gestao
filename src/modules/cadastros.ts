@@ -1,4 +1,5 @@
 /** Telas de cadastro (Fase 1: leitura sobre os dados de demonstração; edição entra na Fase 2). */
+import { areaComProduto } from '../domain/insumoTalhao';
 import { desempenhoPor, filtrarOperacoes } from '../domain/analytics';
 import { aplicacoes, aplicadoPorItem, areaObstaculo, areaOperacao, areaPlanejadaOS, chaveItem, formatarDuracao, percentualExecutado, quantidadeTotal, somaParadasMin } from '../domain/calc';
 import type { Aeronave, Campanha, ClasseProduto, Colaborador, Fazenda, OrdemServico, Produto, Turno, Unidade } from '../domain/types';
@@ -62,6 +63,7 @@ function detalheOS(o: OrdemServico) {
     <div class="chips-info"><span>Planejada <b>${esc(fmtHa(plan))}</b></span><span>Aplicada <b>${esc(fmtHa(aplicada))}</b></span><span>${o.concluidaManual ? 'Obstáculo' : 'Restante'} <b class="${plan - aplicada < -0.01 ? 'txt-critico' : ''}">${esc(fmtHa(plan - aplicada))}</b></span><span>Execução <b>${esc(fmtPct(percentualExecutado(aplicada, plan)))}</b></span></div>
     <h3 class="sec-tit">Calda prevista</h3>
     <p>${o.calda.tratamento ? `<b>${esc(o.calda.tratamento)}</b> · ` : ''}Taxa de aplicação: <b>${esc(fmtNum(o.calda.volumeLHa, 1))} L/ha</b> · ${o.calda.produtos.map((p) => `${esc(nome.produto(p.produtoId))} <b>${esc(fmtNum(p.dosePlanejada, 3))} ${esc(p.unidade)}</b>`).join(' · ')}</p>
+    ${o.calda.produtos.map((p) => { const ts = o.itens.filter((i) => i.semProdutos?.includes(p.produtoId)).map((i) => ds.talhoes.find((t) => t.id === i.talhaoId)?.codigo ?? '—'); return ts.length ? `<p class="nota" data-sem-produto>${icone('info', 14)} <b>${esc(nome.produto(p.produtoId))}</b> não aplicado em ${ts.length} talhão(ões): ${esc(ts.join(', '))}</p>` : ''; }).join('')}
     <h3 class="sec-tit">Talhões</h3>
     <div class="tabela-rolagem"><table class="tabela tabela-simples"><thead><tr><th>Zona</th><th>Talhão</th><th class="dir">Programado</th><th class="dir">Desc. previsto</th><th class="dir">Aplicado</th><th class="dir">${o.concluidaManual ? 'Obstáculo' : 'Saldo'}</th><th>Execução</th></tr></thead><tbody>
     ${o.itens.map((it) => { const t = estado.ds.talhoes.find((x) => x.id === it.talhaoId); const a = apl.get(chaveItem(o.id, it.talhaoId)) ?? 0; const pc = percentualExecutado(a, it.areaPlanejadaHa); return `<tr><td>${esc(t?.zona ?? '—')}</td><td>${esc(t?.codigo ?? '—')}</td><td class="dir">${esc(fmtNum(it.areaPlanejadaHa, 2))}</td><td class="dir">${it.naoAplicadoHa ? esc(fmtNum(it.naoAplicadoHa, 2)) : '—'}</td><td class="dir"><b>${esc(fmtNum(a, 2))}</b></td><td class="dir ${it.areaPlanejadaHa - a < -0.01 ? 'txt-critico' : ''}">${esc(fmtNum(it.areaPlanejadaHa - a, 2))}</td><td>${barraProgresso(pc)}</td></tr>`; }).join('')}
@@ -241,17 +243,17 @@ export function renderProdutos(raiz: HTMLElement) {
     const consumo = (p: Produto) => ops.reduce((s, o) => {
       const it = o.calda.produtos.find((x) => x.produtoId === p.id);
       if (!it) return s;
-      const q = quantidadeTotal(it.doseReal ?? it.dosePlanejada, it.unidade, areaOperacao(o));
+      const q = quantidadeTotal(it.doseReal ?? it.dosePlanejada, it.unidade, areaComProduto(ds, o, p.id));
       return s + (q?.valor ?? 0);
     }, 0);
-    const usos = (p: Produto) => ops.filter((o) => o.calda.produtos.some((x) => x.produtoId === p.id) && areaOperacao(o) > 0).length;
+    const usos = (p: Produto) => ops.filter((o) => o.calda.produtos.some((x) => x.produtoId === p.id) && areaComProduto(ds, o, p.id) > 0).length;
     // Dose por hectare do período: média ponderada pela área das operações que usaram o produto (dose real ou, sem ela, a planejada)
     const doseHa = new Map<string, { area: number; dose: number | null; min: number; max: number; unidade: string }>();
     for (const p of ds.produtos) {
       let area = 0, soma = 0, min = Infinity, max = -Infinity, areaDose = 0;
       for (const o of ops) {
         const it = o.calda.produtos.find((x) => x.produtoId === p.id);
-        const a = areaOperacao(o);
+        const a = it ? areaComProduto(ds, o, p.id) : 0;
         if (!it || a <= 0) continue;
         area += a;
         const d = it.doseReal ?? it.dosePlanejada;
