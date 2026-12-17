@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Ordens de serviço: filtro "Situação da OS" (v1.15.2)
+
+- Novo campo na barra de filtros das Ordens de serviço: Todas, **Em aberto (a aplicar)** = aberta + em execução, Aberta (não iniciada), Em execução, Concluída, Cancelada. "Limpar" volta a Todas. Teste: `tests/e2e/os_situacao.py` (9).
+
 ## Fechamento: turno que passa da meia-noite (v1.15.1)
 
 - Ficha de turno noturno (ex.: 16/12 18:40 → 17/12 05:00) não acusa mais "A data não pode estar no futuro" no voo depois da meia-noite, e **todos os voos do turno entram no dia da ficha** (Diário, Painel e relatórios contam no dia em que o turno começou). O clima da estação para o voo da madrugada continua buscado no dia seguinte (turno noturno pelo cadastro do turno). Teste: `tests/e2e/turno_noturno.py` (4).
