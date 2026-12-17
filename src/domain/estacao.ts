@@ -176,15 +176,19 @@ export function estacaoDaOperacao(ds: Dataset, op: Pick<Operacao, 'osId'>): Esta
  * Contexto climático de uma operação: se houver registros por intervalo cobrindo o voo, usa o
  * intervalo do voo; senão, o resumo DIÁRIO da data (marcado como tal).
  */
-export function contextoClima(ds: Dataset, op: Pick<Operacao, 'osId' | 'data' | 'horaInicio' | 'horaFim'>): ContextoClima | null {
+export function contextoClima(ds: Dataset, op: Pick<Operacao, 'osId' | 'data' | 'horaInicio' | 'horaFim'> & { turnoId?: string; fechamentoDia?: string }): ContextoClima | null {
   const e = estacaoDaOperacao(ds, op);
   if (!e) return null;
   const regs = (ds.registrosEstacao ?? []).filter((r) => r.estacaoId === e.id && !r.inativa);
-  const ini = `${op.data}T${op.horaInicio}`;
-  let fimOp = `${op.data}T${op.horaFim ?? op.horaInicio}`;
-  if (op.horaFim && op.horaFim < op.horaInicio) { const d = new Date(`${op.data}T00:00Z`); d.setUTCDate(d.getUTCDate() + 1); fimOp = `${d.toISOString().slice(0, 10)}T${op.horaFim}`; }
+  const mais1 = (dt: string) => { const d = new Date(`${dt}T00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+  // fechamento de turno noturno (ex.: 15:50–05:00): o voo da madrugada fica no dia da ficha, mas o clima é o do dia seguinte
+  const tn = op.fechamentoDia ? ds.turnos.find((t) => t.id === op.turnoId) : undefined;
+  const dia = tn && tn.horaFim < tn.horaInicio && op.horaInicio < tn.horaInicio && op.horaInicio <= tn.horaFim ? mais1(op.data) : op.data;
+  const ini = `${dia}T${op.horaInicio}`;
+  let fimOp = `${dia}T${op.horaFim ?? op.horaInicio}`;
+  if (op.horaFim && op.horaFim < op.horaInicio) fimOp = `${mais1(dia)}T${op.horaFim}`;
   const intervalo = regs.filter((r) => !r.diario && r.fim > ini && r.inicio < fimOp);
-  const usados = intervalo.length ? intervalo : regs.filter((r) => r.diario && r.inicio === op.data);
+  const usados = intervalo.length ? intervalo : regs.filter((r) => r.diario && r.inicio === dia);
   if (!usados.length) return null;
   const vals = (k: keyof RegistroEstacao) => usados.map((r) => r[k]).filter((v): v is number => typeof v === 'number');
   const mn = (k: keyof RegistroEstacao) => { const v = vals(k); return v.length ? Math.min(...v) : null; };

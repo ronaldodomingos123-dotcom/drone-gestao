@@ -14,7 +14,7 @@
  */
 import { criarIndices } from './analytics';
 import { fecharBoletim, type BoletimCampo, type PausaCampo } from './boletim';
-import { aplicacoes, aplicadoPorItem, chaveItem, hhmmParaMin, MIN_POR_DIA, round } from './calc';
+import { addDias, aplicacoes, aplicadoPorItem, chaveItem, hhmmParaMin, MIN_POR_DIA, round } from './calc';
 import { distribuirDesconto, type TalhaoLanc } from './lancamento';
 import { registrar } from './base';
 import { guardarAprendizadoKml } from './kmlVoo';
@@ -391,7 +391,9 @@ export function previaFechamento(dsOrig: Dataset, f: FichaDia, gerarId: (p: stri
   const leit = (momento: 'inicio' | 'fim', hora: string, t: number | null, u: number | null, v: number | null): LeituraClima | null =>
     t === null && u === null && v === null ? null : { momento, hora, temperaturaC: t, umidadePct: u, ventoKmh: v, rajadaKmh: null, direcaoVento: null, chuva: null, orvalho: null, origem: 'Ficha diária' };
   b.clima = [leit('inicio', f.inicio, f.clima.tIni, f.clima.urIni, f.clima.vIni), leit('fim', f.fim, f.clima.tFim, f.clima.urFim, f.clima.vFim)].filter((l): l is LeituraClima => !!l);
-  const ctx = { hoje: f.data, areaTalhao: (id: string) => ds.talhoes.find((t) => t.id === id)?.areaHa ?? null, saldoItem: () => null, limites: ds.limites };
+  // turno que passa da meia-noite (ex.: 18:40 → 05:00): o trecho depois da meia-noite não é "futuro";
+  // e no fechamento do dia tudo conta no dia da ficha (abaixo, op.data = f.data)
+  const ctx = { hoje: addDias(f.data, 1), areaTalhao: (id: string) => ds.talhoes.find((t) => t.id === id)?.areaHa ?? null, saldoItem: () => null, limites: ds.limites };
   // a calda das operações usa o volume informado no dia (a OS não é alterada)
   const dsV: Dataset = { ...ds, ordens: ds.ordens.map((o) => { const x = f.fazendas.find((z) => z.osId === o.id); if (!x) return o; const v = volumeCalda(f, x, o.calda.volumeLHa); return v && v !== o.calda.volumeLHa ? { ...o, calda: { ...o.calda, volumeLHa: v } } : o; }) };
   const r = fecharBoletim(JSON.parse(JSON.stringify(b)), dsV, criarIndices(dsV), ctx, gerarId, agoraISO);
@@ -406,6 +408,7 @@ export function previaFechamento(dsOrig: Dataset, f: FichaDia, gerarId: (p: stri
   const temKml = !!f.kml && Object.keys(f.kml).length > 0;
   for (const op of r.ops) {
     op.fechamentoDia = f.data;
+    op.data = f.data; // turno noturno: as horas depois da meia-noite entram no dia da ficha (dia em que o turno começou)
     const k = f.kml?.[`${op.osId}|${op.aeronaveId}`];
     if (k) {
       const area = op.itens.reduce((s2, i) => s2 + i.areaHa, 0);

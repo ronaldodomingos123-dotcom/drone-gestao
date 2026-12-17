@@ -1,0 +1,38 @@
+"""Fechamento do dia de turno noturno (caso real: 2º turno do Raphael, 16/12 18:40 → 17/12 05:00): grava sem
+"data no futuro", e todos os voos (inclusive os depois da meia-noite) entram no dia da ficha."""
+import pathlib, re, sys
+from playwright.sync_api import sync_playwright
+URL = pathlib.Path('dist/index.html').resolve().as_uri() + '?modo=local'
+SEED = re.search(r'SEED = """(.*?)"""', pathlib.Path('tests/e2e/fechamento.py').read_text(), re.S).group(1)
+SEED = SEED.replace("fim: '2026-12-01'", "fim: '2026-12-31'").replace("horaInicio: '12:00', horaFim: '23:59'", "horaInicio: '15:50', horaFim: '05:00'")
+DATA = '2026-12-16'
+res = []
+def ok(n, c): res.append(('PASSOU' if c else 'FALHOU', n)); return c
+with sync_playwright() as p:
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1300, 'height': 900}); er = []; pg.on('pageerror', lambda e: er.append(str(e)))
+    pg.goto(URL); pg.wait_for_selector('.destaque-valor')
+    pg.goto(URL + '#/configuracoes'); pg.wait_for_timeout(250); pg.click('[data-acao="base-propria"]'); pg.click('[data-ok]'); pg.wait_for_url(re.compile('#/fazendas')); pg.wait_for_selector('#fz-tab')
+    pg.evaluate(SEED); pg.reload(); pg.wait_for_timeout(300)
+    pg.goto(URL + '#/fechamento'); pg.wait_for_selector('#fch-previa')
+    pg.fill('[data-f="data"]', DATA); pg.dispatch_event('[data-f="data"]', 'change'); pg.wait_for_timeout(150)
+    pg.fill('[data-f="inicio"]', '18:40'); pg.fill('[data-f="fim"]', '05:00')
+    pg.select_option('[data-f="turnoId"]', 'tn'); pg.wait_for_timeout(200)
+    print('turno opções:', pg.eval_on_selector_all('[data-f="turnoId"] option', 'e=>e.map(x=>x.textContent)'))
+    pg.click('[data-acao="add-drone"]'); pg.fill('[data-d="0"][data-k="area"]', '40,00')
+    pg.click('[data-acao="add-faz"]'); pg.select_option('[data-z="0"][data-k="osId"]', 'o1'); pg.fill('[data-z="0"][data-k="real"]', '25,00')
+    pg.click('[data-acao="add-faz"]'); pg.select_option('[data-z="1"][data-k="osId"]', 'o2'); pg.fill('[data-z="1"][data-k="real"]', '15,00')
+    for k, v in [('tIni', '24'), ('urIni', '55'), ('vIni', '6'), ('tFim', '20'), ('urFim', '70'), ('vFim', '5')]: pg.fill(f'[data-c="{k}"]', v)
+    pg.wait_for_timeout(600)
+    pg.wait_for_timeout(600)
+    t = pg.locator('#fch-previa').inner_text()
+    ok('sem "data no futuro" e pronto para gravar', 'futuro' not in t and not pg.is_disabled('[data-acao="gravar"]'))
+    pg.click('[data-acao="gravar"]'); pg.wait_for_timeout(800)
+    d = pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")
+    ops = sorted([(o['horaInicio'], o['horaFim'], o['data'], o.get('fechamentoDia')) for o in d['operacoes'] if o.get('fechamentoDia')])
+    ok(f'2 voos gravados, um depois da meia-noite, todos no dia 16/12 ({ops})', len(ops) == 2 and ops[0][0] < '05:00' and all(o[2] == DATA and o[3] == DATA for o in ops))
+    area = sum(i['areaHa'] for o in d['operacoes'] if o.get('fechamentoDia') for i in o['itens'])
+    ok(f'área do turno inteira no dia ({area:.2f} ha)', abs(area - 40) < 0.01)
+    ok('sem erros de página', not er)
+    b.close()
+for r, n in res: print(r, n)
+print(f"{sum(r == 'PASSOU' for r, _ in res)}/{len(res)} passaram")
