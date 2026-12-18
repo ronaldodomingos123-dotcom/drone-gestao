@@ -60,6 +60,18 @@ with sync_playwright() as p:
     ok('Trocar turno: voos passam para o turno certo, com o líder dele, e fica no Histórico', all(o['turnoId'] == 'tn' for o in ops) and any('Turno trocado' in a['resumo'] and '1º Turno → Turno B' in a['resumo'] for a in d['auditoria']))
     txt = pg.locator('main').inner_text()
     ok('Diário mostra o turno certo e as horas certas', 'Turno B' in txt and re.search(r'HORA INICIAL\s*\n\s*18:40', txt, re.I) is not None)
+    # Editar turno: mudar a data (16/12 → 15/12): voos, fechamentoDia e paradas vão juntos; Diário vai para a nova data
+    pg.click('[data-turno-trocar]'); pg.wait_for_selector('[data-tt-data]')
+    pg.fill('[data-tt-data]', '2026-12-15'); pg.fill('[data-tt-mot]', 'lançado no dia errado')
+    antes_p = [p['inicio'] for p in pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")['paradas']]
+    pg.click('[data-tt-ok]'); pg.wait_for_timeout(700)
+    d = pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")
+    ops = [o for o in d['operacoes'] if o.get('fechamentoDia')]
+    ok(f'Editar turno → data 15/12: voos e fechamentoDia movidos ({sorted(set((o["data"], o["fechamentoDia"]) for o in ops))})', all(o['data'] == '2026-12-15' and o['fechamentoDia'] == '2026-12-15' and o['turnoId'] == 'tn' for o in ops))
+    ok('paradas do turno movidas 1 dia para trás', all(p['inicio'] < a for p, a in zip(d['paradas'], antes_p)) if antes_p else True)
+    ok('Histórico: "data 16/12/2026 → 15/12/2026"', any('data 16/12/2026 → 15/12/2026' in a['resumo'] for a in d['auditoria']))
+    txt = pg.locator('main').inner_text()
+    ok('Diário vai para 15/12 com as horas certas', '15/12/2026' in txt and re.search(r'HORA INICIAL\s*\n\s*18:40', txt, re.I) is not None)
     ok('sem erros de página', not er)
     b.close()
 for r, n in res: print(r, n)

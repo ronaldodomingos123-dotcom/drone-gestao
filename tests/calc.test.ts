@@ -1634,3 +1634,21 @@ test('insumo por talhão: produto marcado "não aplicado" num talhão sai do con
   const scSem = situacaoCampanha(ds, os.campanhaId, '', undefined, outro);
   assert.ok((scSem.info.get(tSem)?.os ?? []).includes(os.numero), 'para o outro produto o talhão continua');
 });
+
+import { editarTurnoDia } from '../src/domain/linhaTempo';
+test('editar turno: muda a data levando voos e paradas; recusa se o turno já tem voos desses drones na nova data', () => {
+  const ds = gerarDemo();
+  const op = ds.operacoes.find((o) => o.turnoId && ds.paradas.some((p) => p.operacaoId === o.id))!;
+  const data = op.data, turno = op.turnoId!;
+  // data com o mesmo turno e drone → recusa
+  const outra = ds.operacoes.find((o) => o.data !== data && o.turnoId === turno && o.aeronaveId === op.aeronaveId);
+  if (outra) assert.match(editarTurnoDia(ds, data, turno, { turnoId: turno, novaData: outra.data }, '') ?? '', /Já há/);
+  // data livre → move
+  const livre = '2020-01-01';
+  const ids = new Set(ds.operacoes.filter((o) => o.data === data && o.turnoId === turno).map((o) => o.id));
+  const p0 = ds.paradas.find((p) => p.operacaoId === op.id)!; const hora = p0.inicio.slice(10);
+  assert.equal(editarTurnoDia(ds, data, turno, { turnoId: turno, novaData: livre }, 'teste'), null);
+  assert.ok(ds.operacoes.filter((o) => ids.has(o.id)).every((o) => o.data === livre));
+  assert.ok(p0.inicio.startsWith(livre) || p0.inicio.startsWith('2020-01-02'), 'parada vai junto');
+  assert.equal(p0.inicio.slice(10), hora, 'hora da parada não muda');
+});
