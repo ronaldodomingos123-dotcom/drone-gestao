@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Diário: editar o tempo de cada drone (v1.16.7)
+
+- No quadro "Para onde foi o tempo de cada drone", botão **Editar** por drone: abre as horas em voo (app do drone) do dia — no ar, área, voos, calda —, pré-preenchidas com o que está no quadro (KML) ou com o registro existente; salvar grava/atualiza o registro e o quadro recalcula. Teste: `tests/e2e/diario_editar_tempo.py` (7).
+
 ## Sequência: "Todas as campanhas" (v1.16.6)
 
 - Nova opção no seletor de campanha (padrão quando não há escolha salva): OS de todas as campanhas, em andamento e concluídas, na ordem única. Com "Concluídas de/até": as concluídas no período (de qualquer campanha) + as em aberto; cada linha mostra a campanha; vale para tabela, cartões, imagem e exportações. Teste: `tests/e2e/seq_todas_campanhas.py` (7).
