@@ -47,6 +47,22 @@ with sync_playwright() as p:
     ok('gravado na OS: t20 sem ALTACOR', {i['talhaoId']: i.get('semProdutos') for i in o1['itens'] if i.get('semProdutos')} == {'t20': ['pr2']})
     ok('Histórico: "ALTACOR não aplicado em 1 talhão(ões)"', any('ALTACOR não aplicado em 1 talhão' in a['resumo'] for a in d['auditoria']))
     ok('voos gravados normalmente', sum(1 for o in d['operacoes'] if o.get('fechamentoDia') == '2026-12-16') >= 1)
+    # OS com 1 produto também tem o quadro; OS com calda vazia mostra aviso
+    pg.evaluate("""() => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k));
+      const o2 = d.ordens.find(o => o.id === 'o2'); o2.calda = { ...o2.calda, produtos: [o2.calda.produtos[0]] };
+      d.ordens.push({ ...o2, id: 'o3', numero: '3417', sequencia: 3, sequenciaGeral: undefined, calda: { ...o2.calda, produtos: [] } });
+      localStorage.setItem(k, JSON.stringify(d)); }""")
+    pg.goto('about:blank'); pg.goto(URL + '#/fechamento'); pg.wait_for_selector('#fch-previa')
+    pg.fill('[data-f="data"]', '2026-12-17'); pg.dispatch_event('[data-f="data"]', 'change'); pg.wait_for_timeout(150)
+    pg.fill('[data-f="inicio"]', '07:00'); pg.fill('[data-f="fim"]', '12:00')
+    pg.select_option('[data-f="turnoId"]', pg.eval_on_selector_all('[data-f="turnoId"] option', 'e=>e.map(x=>x.value)')[1]); pg.wait_for_timeout(200)
+    pg.click('[data-acao="add-drone"]'); pg.fill('[data-d="0"][data-k="area"]', '30,00')
+    pg.click('[data-acao="add-faz"]'); pg.select_option('[data-z="0"][data-k="osId"]', 'o2'); pg.fill('[data-z="0"][data-k="real"]', '15,00')
+    pg.click('[data-acao="add-faz"]'); pg.select_option('[data-z="1"][data-k="osId"]', 'o3'); pg.fill('[data-z="1"][data-k="real"]', '15,00')
+    pg.wait_for_timeout(700)
+    t = pg.locator('#fch-previa').inner_text()
+    ok('OS com 1 produto (3415) também tem o quadro', pg.locator('.fch-ins summary', has_text='OS 3415').count() == 1)
+    ok('OS com calda vazia (3417) mostra aviso "sem produtos"', 'OS 3417' in t and 'sem produtos' in t)
     ok('sem erros de página', not er)
     b.close()
 for r, n in res: print(r, n)

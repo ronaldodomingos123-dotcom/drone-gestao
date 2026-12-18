@@ -35,7 +35,7 @@ export function abrirLancarAplicado(osId: string, opcoes: { concluir?: boolean }
   const prods = os.calda.produtos;
   const semAntes = new Map(os.itens.map((i) => [i.talhaoId, new Set(i.semProdutos ?? [])]));
   const nomeP = (id: string) => ds.produtos.find((x) => x.id === id)?.nome ?? '—';
-  const insumosHTML = () => prods.length < 2 ? '' : `
+  const insumosHTML = () => !prods.length ? `<p class="nota">${icone('alerta', 14)} A calda desta OS está <b>sem produtos</b>: cadastre-os na OS para o consumo sair certo.</p>` : `
       <h3 class="sec-tit">${icone('produto', 16)} Insumos por talhão</h3>
       <p class="nota">Desmarque o produto nos talhões em que ele <b>não foi aplicado</b> (ex.: tratamento sem ALTACOR). Consumo, mapa e relatórios passam a contar o produto só nos talhões marcados. Clique no nome do produto para marcar/desmarcar todos.</p>
       <div class="tabela-rolagem"><table class="tab-talhoes lanc-insumos"><thead><tr><th>Zona</th><th>Talhão</th>${prods.map((p) => `<th class="centro"><button type="button" class="btn-link" data-ins-todos="${esc(p.produtoId)}" title="Marcar/desmarcar em todos os talhões">${esc(nomeP(p.produtoId))}</button></th>`).join('')}</tr></thead>

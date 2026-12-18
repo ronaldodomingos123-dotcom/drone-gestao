@@ -178,8 +178,9 @@ function desenharPrevia(raiz: HTMLElement) {
   // Insumos por talhão (OS com 2+ produtos): marca onde cada produto NÃO entrou; grava na OS junto com o fechamento
   const semDe = (osId: string, t: string) => f.semProdutos?.[osId]?.[t] ?? ds.ordens.find((o) => o.id === osId)?.itens.find((i) => i.talhaoId === t)?.semProdutos ?? [];
   const nomeP = (id: string) => ds.produtos.find((x) => x.id === id)?.nome ?? '—';
-  const osIns = [...new Set(f.fazendas.map((z) => z.osId).filter(Boolean))].map((id) => ds.ordens.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o && o.calda.produtos.length >= 2);
+  const osIns = [...new Set(f.fazendas.map((z) => z.osId).filter(Boolean))].map((id) => ds.ordens.find((o) => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o);
   const insumos = osIns.map((os) => {
+    if (!os.calda.produtos.length) return `<div class="fch-ins fch-ins-vazia">${icone('alerta', 15)} <b>Insumos por talhão · OS ${esc(os.numero)}</b> — a calda desta OS está <b>sem produtos</b>. Cadastre os produtos na OS (Ordens de serviço → Editar → Tratamento / calda) para o consumo sair certo.</div>`;
     const areaT = new Map<string, number>();
     for (const op of p.ops) if (op.osId === os.id) for (const i of op.itens) areaT.set(i.talhaoId, (areaT.get(i.talhaoId) ?? 0) + i.areaHa);
     const tl = (id: string) => ds.talhoes.find((t) => t.id === id);
