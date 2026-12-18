@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: "Todas as campanhas" (v1.16.6)
+
+- Nova opção no seletor de campanha (padrão quando não há escolha salva): OS de todas as campanhas, em andamento e concluídas, na ordem única. Com "Concluídas de/até": as concluídas no período (de qualquer campanha) + as em aberto; cada linha mostra a campanha; vale para tabela, cartões, imagem e exportações. Teste: `tests/e2e/seq_todas_campanhas.py` (7).
+
 ## Diário: Editar turno — data, turno e líder (v1.16.5)
 
 - "Trocar turno" vira **Editar turno**: muda a **data**, o turno e/ou o líder de um turno já lançado; voos (`data` e `fechamentoDia`), paradas (mesma hora, novo dia) e "turno sem aplicação" vão juntos. Recusa se a nova data já tem voos do mesmo turno com os mesmos drones. Fica no Histórico. Testes: `tests/calc.test.ts` (87), `tests/e2e/turno_noturno.py` (13).
