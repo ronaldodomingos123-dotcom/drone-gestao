@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Diário: horas reais do turno noturno (v1.16.2)
+
+- Com os voos da madrugada no dia da ficha (v1.15.1), o Diário mostrava a hora inicial/final pelo menor horário (ex.: 01:08 / 01:08 +1 dia). Regra única em `src/domain/turnoNoturno.ts` (turno que passa da meia-noite e voo que começa antes do início do turno = madrugada, +24 h): o Diário mostra 18:40 → 05:00 +1 dia, a linha do tempo fica na ordem real, a edição de pausas usa o dia certo e o clima da estação usa a mesma regra. Teste: `tests/e2e/turno_noturno.py` (5).
+
 ## Fechamento do dia: insumos por talhão na prévia (v1.16.1)
 
 - Na **Prévia e conferência**, para cada OS do dia com 2+ produtos, quadro **"Insumos por talhão · OS …"** com a área estimada do fechamento por talhão: desmarca o produto onde não entrou e o rodapé mostra a área com cada produto. Ao gravar o fechamento, a marcação vai para a OS (`gravarSemProdutos`, com Histórico); a janela Aplicado da OS usa o mesmo dado. Teste: `tests/e2e/insumo_fechamento.py` (10).
