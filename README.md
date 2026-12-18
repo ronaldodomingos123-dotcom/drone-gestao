@@ -157,6 +157,11 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Turno noturno sem depender do turno cadastrado; Trocar turno no Diário (v1.16.3)
+
+- A madrugada de um fechamento que passou da meia-noite é reconhecida mesmo com o turno errado (ex.: gravado como 1º turno): o fechamento passa a marcar `diaSeguinte` no voo e, nos já gravados, vale o próprio fechamento (voo que atravessa a meia-noite → os que começam antes do horário dele são da madrugada). Diário mostra 18:40 → 05:00 +1 dia, jornada e clima certos.
+- **Trocar turno** no Diário (ao lado de Excluir turno): muda turno e líder dos voos de um turno lançado no dia, sem mexer em áreas e horários; fica no Histórico. Teste: `tests/e2e/turno_noturno.py` (9).
+
 ## Diário: horas reais do turno noturno (v1.16.2)
 
 - Com os voos da madrugada no dia da ficha (v1.15.1), o Diário mostrava a hora inicial/final pelo menor horário (ex.: 01:08 / 01:08 +1 dia). Regra única em `src/domain/turnoNoturno.ts` (turno que passa da meia-noite e voo que começa antes do início do turno = madrugada, +24 h): o Diário mostra 18:40 → 05:00 +1 dia, a linha do tempo fica na ordem real, a edição de pausas usa o dia certo e o clima da estação usa a mesma regra. Teste: `tests/e2e/turno_noturno.py` (5).
