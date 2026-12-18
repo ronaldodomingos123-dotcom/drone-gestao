@@ -11,6 +11,11 @@ export async function exportarPNG(el: HTMLElement, arquivo: string, titulo: stri
   // largura da imagem: a da tela, quando for maior que a mínima de exportação (ex.: com o menu recolhido)
   el.style.setProperty('--larg-tela', `${Math.round(el.getBoundingClientRect().width)}px`);
   el.classList.add('exportando');
+  // o que não entra na imagem sai do layout (senão a imagem fica com a altura dele, em branco)
+  const fora = [...el.querySelectorAll<HTMLElement>('[data-nav],[data-sem-exportar]' + ocultarClasses.map((c) => `,.${c}`).join(''))];
+  const dispAntes = fora.map((x) => x.style.display);
+  fora.forEach((x) => { x.style.display = 'none'; });
+  const desfazerDatas = datasBrasileiras(el);
   const desfazer = ampliarTexto(el, semAmpliar);
   try {
     const cv = await toCanvas(el, {
@@ -42,6 +47,8 @@ export async function exportarPNG(el: HTMLElement, arquivo: string, titulo: stri
     if ((err as Error).name !== 'AbortError') toast(`Não foi possível gerar ${pdf ? 'o PDF' : 'a imagem'}: ${(err as Error).message}`, 'erro');
   } finally {
     desfazer();
+    desfazerDatas();
+    fora.forEach((x, i) => { x.style.display = dispAntes[i]; });
     el.classList.remove('exportando');
     el.style.removeProperty('--larg-tela');
     if (botao && rotulo !== undefined) { botao.disabled = false; botao.innerHTML = rotulo; }
@@ -63,4 +70,21 @@ function ampliarTexto(raiz: HTMLElement, semAmpliar?: string): () => void {
     if (f > 1) e.style.fontSize = `${(t * f).toFixed(2)}px`;
   });
   return () => els.forEach((e, i) => { e.style.fontSize = antes[i]; });
+}
+
+/** Campo de data na imagem como dd/mm/aaaa (o navegador pode mostrar no formato dele, ex.: 10/19/2026). */
+function datasBrasileiras(raiz: HTMLElement): () => void {
+  const feitos: [HTMLInputElement, HTMLSpanElement, string][] = [];
+  raiz.querySelectorAll<HTMLInputElement>('input[type="date"]').forEach((inp) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value);
+    if (!m) return;
+    const cs = getComputedStyle(inp);
+    const sp = document.createElement('span');
+    sp.textContent = `${m[3]}/${m[2]}/${m[1]}`;
+    sp.style.cssText = `display:inline-block;font:${cs.font};color:${cs.color};letter-spacing:${cs.letterSpacing};padding:${cs.padding};width:${cs.width};box-sizing:border-box`;
+    feitos.push([inp, sp, inp.style.display]);
+    inp.style.display = 'none';
+    inp.after(sp);
+  });
+  return () => feitos.forEach(([inp, sp, d]) => { sp.remove(); inp.style.display = d; });
 }

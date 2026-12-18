@@ -498,7 +498,7 @@ tr.invalido td, .produto-linha.invalido, .clima-cartao.invalido, .parada-linha.i
 /* na imagem a fonte pode ser outra (a do sistema): o cabeçalho não quebra linha, para não sobrepor os cartões */
 #diario.exportando .dia-cab { flex-wrap: nowrap; }
 #diario.exportando .dia-cab-tit { min-width: 0; flex: 1 1 auto; overflow: hidden; }
-#diario.exportando .dia-cab-tit h1, #diario.exportando .dia-cab-tit p, #diario.exportando .dia-cab-tit small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#diario.exportando .dia-cab-tit h1, #diario.exportando .dia-cab-tit small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #diario.exportando .dia-cab-chips { flex-wrap: nowrap; flex-shrink: 0; }
 #diario.exportando .dia-cab h1 { font-size: 24px; }
 #diario.exportando .dia-kpi .dia-ic, #diario.exportando .dia-mini .dia-ic { display: grid; }
@@ -1080,6 +1080,8 @@ b.nv-ok { color: #1f7a45; } b.nv-aviso { color: #8a5a00; } b.nv-erro { color: #a
 #seq.exportando .seq-card.c-seg .seq-card-it:nth-of-type(n+7),
 #seq.exportando .seq-card.c-conc .seq-card-it:nth-of-type(n+7) { display: none; }
 #seq.exportando .seq-card-mais { display: block; }
+/* na imagem a linha de detalhe da fazenda quebra em vez de cortar com "…" */
+#seq.exportando .seq-t td:nth-child(3) small.bloco { white-space: normal; overflow: visible; max-width: 300px; }
 #seq.exportando .tabela-rolagem { overflow: visible; max-height: none; }
 /* Diário: para onde foi o tempo de cada drone */
 .tdr-barras { display: grid; gap: 10px; margin-bottom: 8px; }
@@ -1089,6 +1091,9 @@ b.nv-ok { color: #1f7a45; } b.nv-aviso { color: #8a5a00; } b.nv-erro { color: #a
 .tdr-barra > div { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; font-size: 12px; font-weight: 600; color: #fff; }
 .tdr-barra > div span { white-space: nowrap; overflow: hidden; text-overflow: clip; padding: 0 6px; }
 .tdr-barra em { font-style: normal; }
+/* trecho estreito da barra: mostra só o tempo (ex.: "19min"), sem cortar o texto */
+.tdr-barra > div { container-type: inline-size; }
+@container (max-width: 150px) { .tdr-barra > div span em { display: none; } }
 .tdr-dr { white-space: nowrap; }
 .tdr-ar { background: #1b8a50; } .tdr-ef { background: #5fae84; } .tdr-chao { background: #e0a43a; color: #3a2600 !important; } .tdr-par { background: #8b97a8; }
 .tdr-leg { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: var(--texto-2); margin: 4px 0 12px 214px; }
