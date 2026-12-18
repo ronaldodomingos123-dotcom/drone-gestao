@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Correção: editar horas em voo gravadas pelo fechamento (v1.16.8)
+
+- Editar um registro de horas em voo criado pelo Fechamento do dia (que guarda o turno) acusava "já tem registro … que cruza este período" — o próprio registro. Agora a edição substitui o registro pelo id e mantém o turno; no Diário, com dois turnos no dia, abre o do turno filtrado. Teste: `tests/e2e/diario_editar_tempo.py` (8).
+
 ## Diário: editar o tempo de cada drone (v1.16.7)
 
 - No quadro "Para onde foi o tempo de cada drone", botão **Editar** por drone: abre as horas em voo (app do drone) do dia — no ar, área, voos, calda —, pré-preenchidas com o que está no quadro (KML) ou com o registro existente; salvar grava/atualiza o registro e o quadro recalcula. Teste: `tests/e2e/diario_editar_tempo.py` (7).
