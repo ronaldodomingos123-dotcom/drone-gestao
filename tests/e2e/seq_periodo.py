@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg.goto(URL + '#/relatorios/sequencia'); pg.wait_for_selector('#seq-tab')
     d = pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")
     camp = pg.input_value('[data-k="campanha"]')
-    if camp == '*todas':
+    if camp in ('*todas', '*tudo'):
         camp = d['campanhas'][0]['id']; pg.select_option('[data-k="campanha"]', camp); pg.wait_for_timeout(300)
     # conta própria: OS concluídas da campanha e o último dia com área de cada uma
     ult = {}

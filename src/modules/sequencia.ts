@@ -49,7 +49,10 @@ const TODAS = '*todas';
 /** "Todas concluídas": consulta das OS de todas as campanhas já terminadas (ordem de cada campanha; não reordena). */
 const CONCL = '*concluidas';
 const ehConcl = () => campanhaId === CONCL;
-const ehTodas = () => campanhaId === TODAS || ehConcl();
+/** Todas as campanhas (em andamento e concluídas), na ordem única: com o período, as concluídas nele + as em aberto. */
+const TUDO = '*tudo';
+const ehTudo = () => campanhaId === TUDO;
+const ehTodas = () => campanhaId === TODAS || campanhaId === TUDO || ehConcl();
 // em "Todas", a posição vem da lista atual (fica certa mesmo antes da próxima gravação renumerar)
 /** Ordem única (mesma na campanha e em "Todas"): número fixo de cada OS, calculado sem gravar nada. */
 function ordemUnica(): { ids: string[]; num: Map<string, number> } {
@@ -85,6 +88,7 @@ function campAtual(): Campanha | undefined {
     return { ...ds.campanhas[0], id: CONCL, nome: 'Todas concluídas', tipo: (cs.map((c) => rotuloCampanha(c.id)).join(' + ') || 'nenhuma campanha concluída') as TipoCampanha, fim: cs.map((c) => c.fim).filter(Boolean).sort().pop() ?? '' };
   }
   const fim = ds.campanhas.map((c) => c.fim).filter(Boolean).sort().pop() ?? '';
+  if (ehTudo()) return { ...ds.campanhas[0], id: TUDO, nome: 'Todas as campanhas', tipo: (ds.campanhas.map((c) => rotuloCampanha(c.id)).join(' + ')) as TipoCampanha, fim };
   const ativas = ds.campanhas.filter((c) => !campanhaConcluida(ds, c.id));
   return { ...ds.campanhas[0], id: TODAS, nome: 'Todas em andamento', tipo: (ativas.map((c) => rotuloCampanha(c.id)).join(' + ') || 'nenhuma campanha em andamento') as TipoCampanha, fim };
 }
@@ -101,7 +105,7 @@ function linhasDaCampanha(cid: string): LinhaSeq[] {
   ORDEM = ordemUnica();
   const posU = new Map(ORDEM.ids.map((id, k) => [id, k]));
   const naOrdem = (os: OrdemServico[]) => [...os].sort((a, b) => (posU.get(a.id) ?? 1e9) - (posU.get(b.id) ?? 1e9));
-  const lista = cid === TODAS ? naOrdem(listaGeral(ds)) : cid === CONCL
+  const lista = cid === TODAS ? naOrdem(listaGeral(ds)) : cid === TUDO ? naOrdem(ds.ordens.filter((o) => o.status !== 'cancelada')) : cid === CONCL
     ? ds.ordens.filter((o) => o.status !== 'cancelada' && campanhaConcluida(ds, o.campanhaId))
       .sort((a, b) => { const ca = camps.find((c) => c.id === a.campanhaId), cb = camps.find((c) => c.id === b.campanhaId); return (ca?.inicio ?? '').localeCompare(cb?.inicio ?? '') || (ca?.nome ?? '').localeCompare(cb?.nome ?? '', 'pt-BR') || a.campanhaId.localeCompare(b.campanhaId) || (a.sequencia ?? 1e9) - (b.sequencia ?? 1e9); })
     : naOrdem(ds.ordens.filter((o) => o.campanhaId === cid && o.status !== 'cancelada'));
@@ -125,7 +129,8 @@ function totaisSeq(linhas: LinhaSeq[]) {
 export function renderSequencia(raiz: HTMLElement) {
   const ds = estado.ds;
   try { const s = JSON.parse(localStorage.getItem(CHAVE) ?? 'null'); if (s?.campanhaId) campanhaId = s.campanhaId; if (s && 'diasConc' in s) diasConc = s.diasConc === null ? null : Number(s.diasConc); else if (s?.soFalta === false) diasConc = null; /* o período de concluídas é só consulta: não fica guardado */ } catch { /* opcional */ }
-  if (campanhaId !== TODAS && campanhaId !== CONCL && !ds.campanhas.some((c) => c.id === campanhaId)) {
+  if (!localStorage.getItem(CHAVE) && ds.campanhas.length > 1) campanhaId = TUDO; // padrão: todas as campanhas
+  if (campanhaId !== TODAS && campanhaId !== TUDO && campanhaId !== CONCL && !ds.campanhas.some((c) => c.id === campanhaId)) {
     // campanha com operação mais recente, ou a primeira
     const ultima = [...ds.operacoes].sort((a, b) => b.data.localeCompare(a.data))[0];
     campanhaId = ultima?.campanhaId ?? ds.campanhas[0]?.id ?? '';
@@ -255,7 +260,7 @@ function desenhar(host: HTMLElement) {
   const conc = linhas.filter(concluidaNoPeriodo).filter((l) => filtrandoConc() || naLista(linhas)(l)), and = linhas.filter((l) => l.grupo === 'andamento'), seg = linhas.filter((l) => l.grupo === 'seguir');
   host.innerHTML = `
     <div class="seq-barra">
-      <label class="f-campo"><span>Campanha</span><select data-k="campanha">${ds.campanhas.length > 1 ? `<option value="${TODAS}" ${ehTodas() ? 'selected' : ''}>Todas em andamento</option>` : ''}${opcoesCampanha(campanhaId) || '<option value="">Nenhuma campanha</option>'}</select></label>
+      <label class="f-campo"><span>Campanha</span><select data-k="campanha">${ds.campanhas.length > 1 ? `<option value="${TUDO}" ${ehTudo() ? 'selected' : ''}>Todas as campanhas</option><option value="${TODAS}" ${campanhaId === TODAS ? 'selected' : ''}>Todas em andamento</option>` : ''}${opcoesCampanha(campanhaId) || '<option value="">Nenhuma campanha</option>'}</select></label>
       <label class="f-campo seq-dias" title="As OS em aberto sempre aparecem; as concluídas saem da lista depois desse prazo (conta do último dia com aplicação)"><span>Concluídas na lista</span><select data-k="dias-conc">${OPC_DIAS.map(([t, v]) => `<option value="${v ?? ''}" ${v === diasConc ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <span class="seq-per" title="Consulta as OS concluídas num período (data da conclusão = último dia com aplicação)"><label class="f-campo"><span>Concluídas de</span><input type="date" data-k="conc-de" value="${esc(concDe)}"></label><label class="f-campo"><span>até</span><input type="date" data-k="conc-ate" value="${esc(concAte)}"></label>${filtrandoConc() ? '<button class="btn btn-sec btn-peq" data-limpar-conc>Limpar período</button>' : ''}</span>
       <label class="busca">${icone('busca', 16)}<input data-k="busca" type="search" placeholder="Pesquisar por fazenda ou FN…" value="${esc(busca)}"></label>
@@ -267,7 +272,7 @@ function desenhar(host: HTMLElement) {
     </div>
     ${!camp ? aviso('info', 'Nenhuma campanha cadastrada. Use <b>Importar sequência</b> para colar a tabela do Excel — a campanha, as fazendas e as OS são criadas automaticamente.') : `
     <section class="seq-topo">
-      <div class="seq-tit"><small>Sequência de aplicação</small><h2>${esc(camp.nome)}</h2><p>${ehConcl() ? `${esc(camp.tipo)} · consulta (ordem de cada campanha)` : ehTodas() ? `${esc(camp.tipo)} · ordem única (OS nova entra no fim)` : `${esc(camp.tipo)} · prazo ${esc(fmtData(camp.fim))} · ordem única`} · gerado em ${esc(fmtData(hojeISO()))}</p></div>
+      <div class="seq-tit"><small>Sequência de aplicação</small><h2>${esc(camp.nome)}</h2><p>${ehConcl() ? `${esc(camp.tipo)} · consulta (ordem de cada campanha)` : ehTudo() ? `${filtrandoConc() ? 'concluídas no período + em aberto' : 'em aberto + concluídas recentes'} · ordem única` : ehTodas() ? `${esc(camp.tipo)} · ordem única (OS nova entra no fim)` : `${esc(camp.tipo)} · prazo ${esc(fmtData(camp.fim))} · ordem única`} · gerado em ${esc(fmtData(hojeISO()))}</p></div>
       <div class="seq-nums">
         <div><span>Programado</span><b>${esc(fmtHa(T.plan, 2))}</b></div>
         <div><span>Aplicado</span><b class="txt-ok">${esc(fmtHa(T.apl, 2))}</b></div>
