@@ -44,7 +44,7 @@ export function lerHoras(txt: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-export function gravarRegistroVoo(ds: Dataset, r: Omit<RegistroVooApp, 'id' | 'criadoEm'>, gerarId: (p: string) => string, agora: string): string | null {
+export function gravarRegistroVoo(ds: Dataset, r: Omit<RegistroVooApp, 'id' | 'criadoEm'> & { id?: string }, gerarId: (p: string) => string, agora: string): string | null {
   const ac = ds.aeronaves.find((a) => a.id === r.aeronaveId);
   if (!ac) return 'Escolha o drone.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(r.de) || !/^\d{4}-\d{2}-\d{2}$/.test(r.ate)) return 'Informe o período (de e até).';
@@ -56,7 +56,8 @@ export function gravarRegistroVoo(ds: Dataset, r: Omit<RegistroVooApp, 'id' | 'c
   if (haH > 80) return `Área ÷ horas = ${haH.toFixed(1).replace('.', ',')} ha/h, alto demais para um drone: confira se as horas estão em horas (22,62) e não em minutos.`;
   ds.voosApp ??= [];
   // períodos do mesmo drone não podem se sobrepor (senão a hora conta duas vezes); o mesmo período exato substitui
-  const igual = ds.voosApp.find((x) => x.aeronaveId === r.aeronaveId && x.de === r.de && x.ate === r.ate && (x.turnoId ?? '') === (r.turnoId ?? ''));
+  // editando um registro (id): ele mesmo é o que será substituído — não conta como sobreposição
+  const igual = (r.id ? ds.voosApp.find((x) => x.id === r.id) : undefined) ?? ds.voosApp.find((x) => x.aeronaveId === r.aeronaveId && x.de === r.de && x.ate === r.ate && (x.turnoId ?? '') === (r.turnoId ?? ''));
   const sobre = ds.voosApp.find((x) => x !== igual && x.aeronaveId === r.aeronaveId && x.de <= r.ate && r.de <= x.ate && !(x.turnoId && r.turnoId && x.turnoId !== r.turnoId));
   if (sobre) return `${ac.identificacao} já tem registro de ${sobre.de.split('-').reverse().join('/')} a ${sobre.ate.split('-').reverse().join('/')} que cruza este período. Exclua ou ajuste aquele antes.`;
   const limpo: RegistroVooApp = { id: igual?.id ?? gerarId('vapp'), criadoEm: agora, aeronaveId: r.aeronaveId, de: r.de, ate: r.ate, horasVoo: r.horasVoo, areaHa: r.areaHa,

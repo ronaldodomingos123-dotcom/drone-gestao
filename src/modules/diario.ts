@@ -65,7 +65,9 @@ export function renderDiario(raiz: HTMLElement) {
     const tdr = (e.target as HTMLElement).closest('[data-tdr-editar]') as HTMLElement | null;
     if (tdr) {
       const aid = tdr.dataset.tdrEditar!;
-      const reg = (estado.ds.voosApp ?? []).find((x) => x.aeronaveId === aid && x.de <= dia && dia <= x.ate);
+      const regs = (estado.ds.voosApp ?? []).filter((x) => x.aeronaveId === aid && x.de <= dia && dia <= x.ate);
+      const reg = regs.find((x) => filtro.turnoId && x.turnoId === filtro.turnoId) ?? regs[0];
+      if (regs.length > 1 && !filtro.turnoId) toast(`Este dia tem horas em voo de ${regs.length} turnos para este drone: abrindo o do ${reg.turnoId ? nome.turno(reg.turnoId) : 'primeiro registro'}. Para o outro, escolha o turno no filtro do Diário.`, 'info');
       const t = ultimoTempos.find((x) => x.aeronaveId === aid);
       formVooApp(null, reg, reg ? undefined : { aeronaveId: aid, de: dia, ate: dia, horasVoo: t?.vooMin ? t.vooMin / 60 : undefined, areaHa: t?.areaVoo ?? t?.area, voos: t?.voos ?? undefined, litros: t?.litros ?? undefined }, () => desenhar(host));
       if (reg && (reg.de !== dia || reg.ate !== dia)) toast(`Este registro vale de ${fmtData(reg.de)} a ${fmtData(reg.ate)}: a correção muda o período todo.`, 'info');

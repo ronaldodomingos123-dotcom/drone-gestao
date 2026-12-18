@@ -27,6 +27,18 @@ with sync_playwright() as p:
     pg.locator(f'[data-tdr-editar="{aid}"]').click(); pg.wait_for_selector('[data-v="h"]')
     ok('ao reabrir, vem com os valores salvos', pg.input_value('[data-v="h"]') == '5' and pg.input_value('[data-v="n"]') == '20')
     pg.locator('.modal [data-fechar]').last.click()
+    # como no fechamento do dia: registro do outro drone COM turno — editar pelo Diário não pode acusar sobreposição
+    aid2 = [x.get_attribute('data-tdr-editar') for x in pg.locator('[data-tdr-editar]').all() if x.get_attribute('data-tdr-editar') != aid][0]
+    pg.evaluate("""([aid2, dia]) => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k));
+      const tn = d.turnos[0].id; (d.voosApp ??= []).push({ id: 'vapp-fech', criadoEm: '2026-12-18T10:00:00Z', aeronaveId: aid2, de: dia, ate: dia, horasVoo: 4.58, areaHa: 71.32, voos: 18, litros: 1067, observacao: 'Fechamento do dia', turnoId: tn });
+      localStorage.setItem(k, JSON.stringify(d)); }""", [aid2, dia])
+    pg.reload(); pg.wait_for_selector('.tdr-tab')
+    pg.locator(f'[data-tdr-editar="{aid2}"]').click(); pg.wait_for_selector('[data-v="h"]')
+    pg.fill('[data-v="h"]', '3,08'); pg.click('[data-v="ok"]'); pg.wait_for_timeout(700)
+    msg = pg.locator('[data-v="msg"]').inner_text() if pg.locator('[data-v="msg"]').count() else ''
+    d = pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")
+    r2 = [r for r in d['voosApp'] if r['aeronaveId'] == aid2 and r['de'] <= dia <= r['ate']]
+    ok(f'registro do fechamento (com turno) editado sem "cruza este período" ({msg or "sem erro"}; {[(r["id"], r["horasVoo"], r.get("turnoId")) for r in r2]})', not msg and len(r2) == 1 and r2[0]['id'] == 'vapp-fech' and abs(r2[0]['horasVoo'] - 3.08) < 1e-6 and r2[0].get('turnoId') == d['turnos'][0]['id'])
     ok('sem erros de página', not er)
     b.close()
 for r, n in res: print(r, n)

@@ -356,7 +356,7 @@ export function formVooApp(host: HTMLElement | null, r?: RegistroVooApp, ini?: P
   const dec = (v: string) => { const t = v.trim(); const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return t && Number.isFinite(n) ? n : undefined; };
   q('ok').addEventListener('click', () => {
     const horas = lerHoras(q('h').value);
-    const erro = alterar((d) => gravarRegistroVoo(d, { aeronaveId: q('ac').value, de: q('de').value, ate: q('ate').value, horasVoo: horas ?? 0, areaHa: dec(q('a').value) ?? 0, voos: num(q('n').value), litros: dec(q('l').value), observacao: q('o').value, ajusteHa: dec(q('aj').value), ajusteMotivo: q('ajm').value }, novoId, new Date().toISOString()));
+    const erro = alterar((d) => gravarRegistroVoo(d, { aeronaveId: q('ac').value, de: q('de').value, ate: q('ate').value, horasVoo: horas ?? 0, areaHa: dec(q('a').value) ?? 0, voos: num(q('n').value), litros: dec(q('l').value), observacao: q('o').value, ajusteHa: dec(q('aj').value), ajusteMotivo: q('ajm').value, ...(r ? { id: r.id, ...(r.turnoId ? { turnoId: r.turnoId } : {}) } : {}) }, novoId, new Date().toISOString()));
     if (erro) { q('msg').innerHTML = aviso('critico', esc(erro)); return; }
     m.fechar(); toast('Horas em voo salvas.', 'ok'); if (host) desenharVooApp(host); depois?.();
   });
