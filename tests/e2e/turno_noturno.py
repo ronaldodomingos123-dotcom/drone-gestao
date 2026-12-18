@@ -32,6 +32,12 @@ with sync_playwright() as p:
     ok(f'2 voos gravados, um depois da meia-noite, todos no dia 16/12 ({ops})', len(ops) == 2 and ops[0][0] < '05:00' and all(o[2] == DATA and o[3] == DATA for o in ops))
     area = sum(i['areaHa'] for o in d['operacoes'] if o.get('fechamentoDia') for i in o['itens'])
     ok(f'área do turno inteira no dia ({area:.2f} ha)', abs(area - 40) < 0.01)
+    # Diário do dia 16/12: horas reais do turno (18:40 → 05:00 do dia seguinte), não o "menor horário" 01:xx
+    pg.goto(URL + '#/relatorios/diario'); pg.wait_for_timeout(800)
+    txt = pg.locator('main').inner_text()
+    m_ini = re.search(r'HORA INICIAL\s*\n\s*(\d{2}:\d{2})', txt, re.I); m_fim = re.search(r'HORA FINAL\s*\n\s*(\d{2}:\d{2})\s*(\+1 dia)?', txt, re.I)
+    ok(f'Diário: hora inicial 18:40 e final 05:00 +1 dia ({m_ini and m_ini.group(1)} / {m_fim and m_fim.group(0).split(chr(10))[-1]})', bool(m_ini and m_fim) and m_ini.group(1) == '18:40' and m_fim.group(1) == '05:00' and bool(m_fim.group(2)))
+    pg.screenshot(path='/tmp/diario-noturno.png', full_page=False)
     ok('sem erros de página', not er)
     b.close()
 for r, n in res: print(r, n)

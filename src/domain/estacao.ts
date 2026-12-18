@@ -4,6 +4,7 @@
  * intervalo (horário/10-15 min: "Início" e "Fim" com hora). O diário vira CONTEXTO do dia da
  * aplicação; só o por intervalo descreve a condição no horário do voo.
  */
+import { ehMadrugadaDoTurno } from './turnoNoturno';
 import { normalizar, registrar } from './base';
 import { round } from './calc';
 import type { Dataset, Operacao } from './types';
@@ -182,8 +183,7 @@ export function contextoClima(ds: Dataset, op: Pick<Operacao, 'osId' | 'data' | 
   const regs = (ds.registrosEstacao ?? []).filter((r) => r.estacaoId === e.id && !r.inativa);
   const mais1 = (dt: string) => { const d = new Date(`${dt}T00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
   // fechamento de turno noturno (ex.: 15:50–05:00): o voo da madrugada fica no dia da ficha, mas o clima é o do dia seguinte
-  const tn = op.fechamentoDia ? ds.turnos.find((t) => t.id === op.turnoId) : undefined;
-  const dia = tn && tn.horaFim < tn.horaInicio && op.horaInicio < tn.horaInicio && op.horaInicio <= tn.horaFim ? mais1(op.data) : op.data;
+  const dia = ehMadrugadaDoTurno(ds, op) ? mais1(op.data) : op.data;
   const ini = `${dia}T${op.horaInicio}`;
   let fimOp = `${dia}T${op.horaFim ?? op.horaInicio}`;
   if (op.horaFim && op.horaFim < op.horaInicio) fimOp = `${mais1(dia)}T${op.horaFim}`;

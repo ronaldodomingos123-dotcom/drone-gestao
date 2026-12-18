@@ -5,6 +5,7 @@
  *   retomada    → fim da parada
  * Ao mudar horários, o tempo efetivo do voo é ajustado pela diferença (sem passar da jornada do voo).
  */
+import { dataInicioReal } from './turnoNoturno';
 import { registrar } from './base';
 import { addDias, areaOperacao, duracaoParadaMin, duracaoTotalMin, hhmmParaMin, isoLocalParaMin } from './calc';
 import type { Dataset, MotivoParada, Operacao } from './types';
@@ -16,14 +17,15 @@ export interface EdicaoEvento { hora?: string; motivo?: MotivoParada; observacoe
 const HORA = /^\d{1,2}:\d{2}$/;
 
 /** "HH:MM" dentro do voo → ISO local (vira o dia se for antes do início de um voo que passa da meia-noite). */
-function isoNoVoo(op: Operacao, hora: string): string {
+function isoNoVoo(ds: Dataset, op: Operacao, hora: string): string {
   const h = hhmmParaMin(hora)!, ini = hhmmParaMin(op.horaInicio) ?? 0;
-  const data = h < ini ? addDias(op.data, 1) : op.data;
+  const d0 = dataInicioReal(ds, op);
+  const data = h < ini ? addDias(d0, 1) : d0;
   return `${data}T${hora.padStart(5, '0')}`;
 }
 /** minutos desde o início do voo */
-function relVoo(op: Operacao, iso: string): number {
-  const base = isoLocalParaMin(`${op.data}T${(op.horaInicio || '00:00').padStart(5, '0')}`) ?? 0;
+function relVoo(ds: Dataset, op: Operacao, iso: string): number {
+  const base = isoLocalParaMin(`${dataInicioReal(ds, op)}T${(op.horaInicio || '00:00').padStart(5, '0')}`) ?? 0;
   return (isoLocalParaMin(iso) ?? base) - base;
 }
 const ajustarEfetivo = (op: Operacao, delta: number) => {
@@ -49,7 +51,7 @@ export function editarEvento(ds: Dataset, tipo: TipoEvento, refs: RefEvento[], e
       // paradas precisam caber no novo horário
       const opNovo = { ...op, horaInicio: novoIni, horaFim: novoFim };
       for (const p of paradas) {
-        const a = relVoo(opNovo, p.inicio), b = p.fim ? relVoo(opNovo, p.fim) : a;
+        const a = relVoo(ds, opNovo, p.inicio), b = p.fim ? relVoo(ds, opNovo, p.fim) : a;
         if (a < 0 || b > totDepois) return `${ac}: a parada das ${p.inicio.slice(11, 16)} ficaria fora do novo horário (${novoIni}–${novoFim}). Ajuste ou exclua a parada antes.`;
       }
       const antes = tipo === 'inicio' ? op.horaInicio : op.horaFim;
@@ -61,10 +63,10 @@ export function editarEvento(ds: Dataset, tipo: TipoEvento, refs: RefEvento[], e
     const p = ds.paradas.find((x) => x.id === r.paradaId);
     if (!p) return 'Parada não encontrada. Atualize a tela.';
     const durAntes = duracaoParadaMin(p) ?? 0;
-    const novoIni = tipo === 'pausa' && e.hora ? isoNoVoo(op, e.hora) : p.inicio;
-    const novoFim = tipo === 'retomada' && e.hora ? isoNoVoo(op, e.hora) : p.fim;
+    const novoIni = tipo === 'pausa' && e.hora ? isoNoVoo(ds, op, e.hora) : p.inicio;
+    const novoFim = tipo === 'retomada' && e.hora ? isoNoVoo(ds, op, e.hora) : p.fim;
     const tot = duracaoTotalMin(op.horaInicio, op.horaFim) ?? 0;
-    const a = relVoo(op, novoIni), b = novoFim ? relVoo(op, novoFim) : a;
+    const a = relVoo(ds, op, novoIni), b = novoFim ? relVoo(ds, op, novoFim) : a;
     if (a < 0 || a > tot) return `${ac}: a parada tem que estar dentro do voo (${op.horaInicio}–${op.horaFim}).`;
     if (novoFim && (b <= a || b > tot)) return `${ac}: a retomada tem que ser depois da parada e até o fim do voo (${op.horaFim}).`;
     const antes = `${p.inicio.slice(11, 16)}${p.fim ? `–${p.fim.slice(11, 16)}` : ''} ${p.motivo}`;
@@ -113,13 +115,13 @@ export function adicionarParada(ds: Dataset, opIds: string[], n: NovaParada, ger
     const ac = ds.aeronaves.find((a) => a.id === op.aeronaveId)?.identificacao ?? '—';
     const tot = duracaoTotalMin(op.horaInicio, op.horaFim) ?? 0;
     if (tot <= 0) return `${ac}: o voo não tem início e fim; corrija o horário antes.`;
-    const ini = isoNoVoo(op, n.hora);
-    const fim = isoNoVoo(op, n.horaRetomada || op.horaFim!);
-    const a = relVoo(op, ini), b = relVoo(op, fim);
+    const ini = isoNoVoo(ds, op, n.hora);
+    const fim = isoNoVoo(ds, op, n.horaRetomada || op.horaFim!);
+    const a = relVoo(ds, op, ini), b = relVoo(ds, op, fim);
     if (a < 0 || a >= tot) return `${ac}: a parada tem que estar dentro do voo (${op.horaInicio}–${op.horaFim}).`;
     if (b <= a || b > tot) return `${ac}: a retomada tem que ser depois da parada e até o fim do voo (${op.horaFim}).`;
     for (const p of ds.paradas.filter((x) => x.operacaoId === op.id)) {
-      const pa = relVoo(op, p.inicio), pb = p.fim ? relVoo(op, p.fim) : tot;
+      const pa = relVoo(ds, op, p.inicio), pb = p.fim ? relVoo(ds, op, p.fim) : tot;
       if (a < pb && b > pa) return `${ac}: já existe parada ${p.inicio.slice(11, 16)}–${(p.fim ?? '').slice(11, 16) || 'fim'} (${p.motivo}) nesse horário. Edite ou exclua a outra antes.`;
     }
     novas.push({ op, ini, fim, dur: b - a, ac });
@@ -141,7 +143,7 @@ export function voosNaHora(ds: Dataset, opsDia: Operacao[], aeronaveIds: string[
   for (const aid of aeronaveIds) {
     const ac = ds.aeronaves.find((a) => a.id === aid)?.identificacao ?? '—';
     const cand = opsDia.filter((o) => o.aeronaveId === aid && o.status !== 'impedida_clima');
-    const op = cand.find((o) => { const tot = duracaoTotalMin(o.horaInicio, o.horaFim) ?? 0; const a = relVoo(o, isoNoVoo(o, hora)); return a >= 0 && a < tot; });
+    const op = cand.find((o) => { const tot = duracaoTotalMin(o.horaInicio, o.horaFim) ?? 0; const a = relVoo(ds, o, isoNoVoo(ds, o, hora)); return a >= 0 && a < tot; });
     if (!op) return { opIds: [], erro: `${ac}: nenhum voo deste drone passa pelas ${hora} (${cand.map((o) => `${o.horaInicio}–${o.horaFim}`).join(', ') || 'sem voo no dia'}).` };
     opIds.push(op.id);
   }

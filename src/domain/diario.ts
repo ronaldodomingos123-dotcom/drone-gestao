@@ -6,8 +6,9 @@
  * meia-noite continua contando no dia de início).
  */
 import type { Indices } from './analytics';
+import { inicioNoDiaMin } from './turnoNoturno';
 import { areaComProduto } from './insumoTalhao';
-import { minutosParadasRelogio, ultimo, aplicacoes, aplicadoPorItem, areaObstaculo, areaOperacao, areaPlanejadaOS, duracaoParadaMin, duracaoTotalMin, hhmmParaMin, isoLocalParaMin, quantidadeTotal, somaParadasMin } from './calc';
+import { minutosParadasRelogio, ultimo, aplicacoes, aplicadoPorItem, areaObstaculo, areaOperacao, areaPlanejadaOS, duracaoParadaMin, duracaoTotalMin, isoLocalParaMin, quantidadeTotal, somaParadasMin } from './calc';
 import type { Dataset, LeituraClima, MotivoParada, Operacao, UnidadeDose } from './types';
 import { MOTIVOS_CLIMATICOS } from './types';
 import { registrar } from './base';
@@ -78,7 +79,7 @@ const passa = (o: Operacao, f: FiltroDia) =>
 
 export function resumoDia(ds: Dataset, idx: Indices, data: string, f: FiltroDia): ResumoDia {
   const ops = ds.operacoes.filter((o) => o.data === data && passa(o, f) && idx.os.get(o.osId)?.status !== 'cancelada')
-    .sort((a, b) => (hhmmParaMin(a.horaInicio) ?? 0) - (hhmmParaMin(b.horaInicio) ?? 0));
+    .sort((a, b) => inicioNoDiaMin(ds, a) - inicioNoDiaMin(ds, b));
   const lancDia = (ds.lancamentos ?? []).filter((l) => l.data === data && (!f.campanhaId || l.campanhaId === f.campanhaId) && !f.turnoId && !f.liderId && idx.os.get(l.osId)?.status !== 'cancelada');
   const areaLancadaDia = lancDia.reduce((s, l) => s + areaOperacao(l), 0);
   const areaDia = ops.reduce((s, o) => s + areaOperacao(o), 0) + areaLancadaDia;
@@ -94,7 +95,7 @@ export function resumoDia(ds: Dataset, idx: Indices, data: string, f: FiltroDia)
 
   for (const op of ops) {
     const ac = ds.aeronaves.find((a) => a.id === op.aeronaveId)?.identificacao ?? '—';
-    const ini = hhmmParaMin(op.horaInicio) ?? 0;
+    const ini = inicioNoDiaMin(ds, op); // voo da madrugada de turno noturno: depois da meia-noite (+24 h)
     const tot = duracaoTotalMin(op.horaInicio, op.horaFim) ?? 0;
     const fim = ini + tot;
     inicioMin = inicioMin === null ? ini : Math.min(inicioMin, ini);
@@ -181,7 +182,7 @@ export function resumoDia(ds: Dataset, idx: Indices, data: string, f: FiltroDia)
 
   const leituras = ops.flatMap((o) => o.clima);
   const climaInicial = ops[0]?.clima.find((l) => l.momento === 'inicio') ?? leituras[0] ?? null;
-  const ultimaOp = ultimo([...ops].sort((a, b) => (hhmmParaMin(a.horaInicio)! + (duracaoTotalMin(a.horaInicio, a.horaFim) ?? 0)) - (hhmmParaMin(b.horaInicio)! + (duracaoTotalMin(b.horaInicio, b.horaFim) ?? 0))));
+  const ultimaOp = ultimo([...ops].sort((a, b) => (inicioNoDiaMin(ds, a) + (duracaoTotalMin(a.horaInicio, a.horaFim) ?? 0)) - (inicioNoDiaMin(ds, b) + (duracaoTotalMin(b.horaInicio, b.horaFim) ?? 0))));
   const climaFinal = (ultimaOp ? ultimo(ultimaOp.clima.filter((l) => l.momento === 'fim')) : undefined) ?? ultimo(leituras) ?? null;
 
   // Campanha até o dia (escopo = campanhas do dia, ou a campanha filtrada)
