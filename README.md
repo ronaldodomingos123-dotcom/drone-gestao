@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: cartão "Concluídas" compacto na imagem/PDF (v1.16.9)
+
+- Como o "A seguir", o cartão "Concluídas (no período)" mostra só as 6 primeiras na imagem/PDF, com "e mais N concluídas · X ha — lista completa na tabela abaixo"; a folha fica menor e mais legível. Teste: `tests/e2e/seq_todas_campanhas.py` (8).
+
 ## Correção: editar horas em voo gravadas pelo fechamento (v1.16.8)
 
 - Editar um registro de horas em voo criado pelo Fechamento do dia (que guarda o turno) acusava "já tem registro … que cruza este período" — o próprio registro. Agora a edição substitui o registro pelo id e mantém o turno; no Diário, com dois turnos no dia, abre o do turno filtrado. Teste: `tests/e2e/diario_editar_tempo.py` (8).
