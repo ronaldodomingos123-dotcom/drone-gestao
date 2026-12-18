@@ -30,7 +30,7 @@ let diasConc: number | null = 7;
 const OPC_DIAS: [string, number | null][] = [['Mostrar todas', null], ['Últimos 3 dias', 3], ['Últimos 7 dias', 7], ['Últimos 15 dias', 15], ['Últimos 30 dias', 30], ['Esconder todas', 0]];
 /** Consulta por período: só as OS concluídas entre essas datas (data da conclusão = último dia com aplicação). */
 let concDe = '', concAte = '';
-const MAX_IMG = 6; // na imagem, "A seguir" mostra só as primeiras
+const MAX_IMG = 6; // na imagem/PDF, "Concluídas" e "A seguir" mostram só as primeiras (a lista completa está na tabela)
 const filtrandoConc = () => !!(concDe || concAte);
 /** No período: concluídas dentro dele + todas em aberto (em andamento e a seguir). */
 const noPeriodoOuAberta = (l: { grupo: string; concluidaEm: string | null }) => l.grupo !== 'concluida' || concluidaNoPeriodo(l);
@@ -254,7 +254,7 @@ function desenhar(host: HTMLElement) {
     const ls = g === 'concluida' && !filtrandoConc() ? doGrupo.filter(naLista(linhas)) : doGrupo;
     const ocultasG = doGrupo.length - ls.length;
     return `<section class="seq-card ${cls}"><header><span>${titulo}${g === 'concluida' && filtrandoConc() ? ' no período' : ''}</span><b>${ls.length}</b></header>
-      <div class="seq-card-lista">${ls.map((l) => `<div class="seq-card-it ${l.os.id === proxima?.os.id ? 'prox' : ''}">${l.os.id === proxima?.os.id ? `<span class="seq-tag-prox">Próxima · ${seqDe(l.os) ?? '-'}</span>` : `<span class="seq-tag">${seqDe(l.os) ?? '-'}</span>`}<span class="seq-card-faz">${fzTxt(l)}</span><span class="seq-card-ha">${esc(fmtNum(valor(l), 2))} ha${g === 'concluida' && l.obst > 0.005 ? `<small>obst. ${esc(fmtNum(l.obst, 2))}</small>` : ''}</span></div>`).join('') || (ocultasG ? '' : '<p class="seq-card-vazio">Nenhuma fazenda neste grupo.</p>')}${ocultasG ? `<p class="seq-card-vazio">${ocultasG} ${rotDias()} fora da lista. Mude em <b>Concluídas na lista</b> para ver.</p>` : ''}${g === 'seguir' && ls.length > MAX_IMG ? `<p class="seq-card-mais">e mais <b>${ls.length - MAX_IMG}</b> fazenda${ls.length - MAX_IMG > 1 ? 's' : ''} · ${esc(fmtNum(ls.slice(MAX_IMG).reduce((s, l) => s + valor(l), 0), 2))} ha — lista completa na tabela abaixo</p>` : ''}</div>
+      <div class="seq-card-lista">${ls.map((l) => `<div class="seq-card-it ${l.os.id === proxima?.os.id ? 'prox' : ''}">${l.os.id === proxima?.os.id ? `<span class="seq-tag-prox">Próxima · ${seqDe(l.os) ?? '-'}</span>` : `<span class="seq-tag">${seqDe(l.os) ?? '-'}</span>`}<span class="seq-card-faz">${fzTxt(l)}</span><span class="seq-card-ha">${esc(fmtNum(valor(l), 2))} ha${g === 'concluida' && l.obst > 0.005 ? `<small>obst. ${esc(fmtNum(l.obst, 2))}</small>` : ''}</span></div>`).join('') || (ocultasG ? '' : '<p class="seq-card-vazio">Nenhuma fazenda neste grupo.</p>')}${ocultasG ? `<p class="seq-card-vazio">${ocultasG} ${rotDias()} fora da lista. Mude em <b>Concluídas na lista</b> para ver.</p>` : ''}${(g === 'seguir' || g === 'concluida') && ls.length > MAX_IMG ? `<p class="seq-card-mais">e mais <b>${ls.length - MAX_IMG}</b> ${g === 'concluida' ? 'concluída' : 'fazenda'}${ls.length - MAX_IMG > 1 ? 's' : ''} · ${esc(fmtNum(ls.slice(MAX_IMG).reduce((s, l) => s + valor(l), 0), 2))} ha — lista completa na tabela abaixo</p>` : ''}</div>
       <footer><span>${rodRot}</span><b>${esc(fmtNum(rodVal, 2))} ha</b></footer></section>`;
   };
   const conc = linhas.filter(concluidaNoPeriodo).filter((l) => filtrandoConc() || naLista(linhas)(l)), and = linhas.filter((l) => l.grupo === 'andamento'), seg = linhas.filter((l) => l.grupo === 'seguir');

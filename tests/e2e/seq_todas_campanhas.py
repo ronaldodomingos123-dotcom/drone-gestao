@@ -29,6 +29,11 @@ with sync_playwright() as p:
     ok('cartão "Concluídas no período" lista as do período', pg.locator('.seq-card.c-conc .seq-card-lista > div').count() == len(no_per) or str(len(no_per)) in pg.locator('.seq-card.c-conc').inner_text())
     ok('cada linha mostra a campanha', all(r.locator('.seq-camp').count() == 1 for r in pg.locator('#seq-tab tbody tr[data-os]').all()[:5]))
     pg.locator('#seq').screenshot(path=f'{SAIDA}/previa-seq-todas-campanhas.png')
+    # na imagem/PDF o cartão "Concluídas" mostra só as 6 primeiras + "e mais N concluídas"
+    pg.select_option('[data-k="dias-conc"]', ''); pg.wait_for_timeout(300)
+    n_conc = pg.locator('.seq-card.c-conc .seq-card-it').count()
+    vis = pg.evaluate("() => { const s = document.querySelector('#seq'); s.classList.add('exportando'); const n = [...document.querySelectorAll('.seq-card.c-conc .seq-card-it')].filter(e => getComputedStyle(e).display !== 'none').length; const mais = getComputedStyle(document.querySelector('.seq-card.c-conc .seq-card-mais')).display; const t = document.querySelector('.seq-card.c-conc .seq-card-mais').innerText; s.classList.remove('exportando'); return [n, mais, t]; }") if n_conc > 6 else [n_conc, 'block', '']
+    ok(f'exportando: cartão Concluídas com 6 de {n_conc} + "{vis[2]}"', n_conc <= 6 or (vis[0] == 6 and vis[1] == 'block' and f'e mais {n_conc - 6} concluídas' in vis[2]))
     pg.reload(); pg.wait_for_selector('#seq-tab')
     ok('a escolha "Todas as campanhas" fica guardada', pg.input_value('[data-k="campanha"]') == '*tudo')
     ok('sem erros de página', not er)
