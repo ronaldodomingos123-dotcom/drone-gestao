@@ -168,7 +168,7 @@ async function aoClicar(e: Event, host: HTMLElement) {
   const acao = b.dataset.acao;
   if (acao === 'importar') abrirImportarSequencia(ehTodas() ? '' : campanhaId);
   if (acao === 'copiar') await copiarResumo();
-  if (acao === 'imagem') void exportarPNG(host, `sequencia-${(campAtual()?.nome ?? 'campanha').replace(/\W+/g, '-').toLowerCase()}-${hojeISO()}.png`, 'Sequência de aplicação', b, ['seq-barra', 'seq-acoes']);
+  if (acao === 'imagem' || acao === 'pdf') void exportarPNG(host, `sequencia-${(campAtual()?.nome ?? 'campanha').replace(/\W+/g, '-').toLowerCase()}-${hojeISO()}.png`, 'Sequência de aplicação', b, ['seq-barra', 'seq-acoes'], 'table', acao === 'pdf' ? 'pdf' : 'png');
   if (acao === 'renumerar') {
     let n = 0;
     const erro = alterar((ds) => { n = renumerarSequencia(ds); if (n) registrar(ds, { entidade: 'base', entidadeId: 'sequencia', acao: 'reordenar', resumo: `Sequência renumerada (em aberto primeiro): ${n} OS mudaram de número (ordem única)` }); return null; });
@@ -267,6 +267,7 @@ function desenhar(host: HTMLElement) {
       ${ehConcl() ? '' : `<button class="btn btn-sec btn-peq" data-acao="renumerar" title="Refaz os números 1, 2, 3… na ordem atual: em aberto primeiro, concluídas depois (a ordem não muda)">${icone('camadas', 15)} Renumerar</button>`}
       <button class="btn btn-sec btn-peq" data-acao="copiar">${icone('relatorio', 15)} Copiar resumo</button>
       <button class="btn btn-sec btn-peq" data-acao="imagem">${icone('camadas', 15)} Salvar imagem</button>
+      <button class="btn btn-sec btn-peq" data-acao="pdf">${icone('relatorio', 15)} Salvar PDF</button>
       ${botoesExportar('seq-exp')}
       ${campanhaId && !ehTodas() ? `<button class="btn btn-sec btn-peq" data-novo="ordem" data-campanha="${esc(campanhaId)}">${icone('mais', 15)} Nova OS</button>` : ''}
     </div>

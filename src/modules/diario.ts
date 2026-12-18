@@ -75,8 +75,8 @@ export function renderDiario(raiz: HTMLElement) {
     }
     const be = (e.target as HTMLElement).closest('[data-obs-editar],[data-obs-excluir]') as HTMLElement | null;
     if (be) { void acaoObservacao(host, be); return; }
-    const bi = (e.target as HTMLElement).closest('[data-acao="imagem"]') as HTMLButtonElement | null;
-    if (bi) void exportarPNG(host, `diario-aplicacoes-${dia}.png`, `Diário de aplicações ${fmtData(dia)}`, bi, ['dia-barra']);
+    const bi = (e.target as HTMLElement).closest('[data-acao="imagem"],[data-acao="pdf"]') as HTMLButtonElement | null;
+    if (bi) void exportarPNG(host, `diario-aplicacoes-${dia}.png`, `Diário de aplicações ${fmtData(dia)}`, bi, ['dia-barra'], '.dia-cab', bi.dataset.acao === 'pdf' ? 'pdf' : 'png');
   });
   host.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement;
@@ -235,6 +235,7 @@ function desenhar(host: HTMLElement) {
       <label class="f-campo"><span>Líder</span><select data-k="liderId">${opt('', 'Todos', filtro.liderId)}${lideres.map((l) => opt(l.id, l.nome, filtro.liderId)).join('')}</select></label>
       <button class="btn btn-sec btn-peq" data-nav="ultimo">${icone('calendario', 15)} Último dia</button>
       <button class="btn btn-sec btn-peq" data-acao="imagem">${icone('camadas', 15)} Exportar imagem</button>
+      <button class="btn btn-sec btn-peq" data-acao="pdf">${icone('relatorio', 15)} Exportar PDF</button>
       <button class="btn btn-sec btn-peq" data-acao="imprimir">${icone('relatorio', 15)} Imprimir</button>
       ${podeGravar() && estado.ds.operacoes.some((o) => o.data === dia) ? `<button class="btn btn-sec btn-peq btn-perigo-txt" data-turno-excluir>${icone('lixo', 15)} Excluir turno</button><button class="btn btn-sec btn-peq" data-turno-trocar>${icone('calendario', 15)} Editar turno</button>` : ''}
       ${botoesExportar()}

@@ -21,7 +21,7 @@ export function renderProgramacao(raiz: HTMLElement) {
   const hoje = hojeISO();
   const pl = planoProgramacao(estado.ds, hoje);
   const s = pl.safra.safra;
-  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-prog-param>${icone('config', 15)} Premissas</button>` : ''}<a class="btn btn-sec" href="#/planejamento">${icone('meta', 15)} Meta e prazo da safra</a><button type="button" class="btn btn-sec" data-prog-img>${icone('camadas', 15)} Salvar imagem</button>`;
+  const acoes = `${ehGestor() ? `<button type="button" class="btn btn-sec" data-prog-param>${icone('config', 15)} Premissas</button>` : ''}<a class="btn btn-sec" href="#/planejamento">${icone('meta', 15)} Meta e prazo da safra</a><button type="button" class="btn btn-sec" data-prog-img>${icone('camadas', 15)} Salvar imagem</button><button type="button" class="btn btn-sec" data-prog-img="pdf">${icone('relatorio', 15)} Salvar PDF</button>`;
   raiz.innerHTML = `${cabecalhoPagina('Programação', `${s.nome} · meta ${fmtNum(s.metaHa, 0)} ha até ${fmtData(s.fim)} · quanto cabe em cada mês, quanto é preciso programar e o que foi feito`, acoes)}
     <div id="prog-img">
     <div class="prog-img-cab"><div><h1>Programação e ritmo</h1><p>${esc(s.nome)} · meta ${esc(fmtNum(s.metaHa, 0))} ha · ${esc(fmtData(s.inicio))} a ${esc(fmtData(s.fim))}</p></div><small data-prog-gerado></small></div>
@@ -61,7 +61,7 @@ export function renderProgramacao(raiz: HTMLElement) {
 }
 
 /** PNG da aba inteira, sempre em largura de computador (≥ 1200 px), com cabeçalho e data de geração. */
-async function salvarImagem(raiz: HTMLElement, b: HTMLButtonElement) {
+async function salvarImagem(raiz: HTMLElement, b: HTMLButtonElement, formato: 'png' | 'pdf' = b.dataset.progImg === 'pdf' ? 'pdf' : 'png') {
   const el = raiz.querySelector('#prog-img') as HTMLElement | null;
   if (!el) return;
   const agora = new Date();
@@ -76,7 +76,7 @@ async function salvarImagem(raiz: HTMLElement, b: HTMLButtonElement) {
   el.classList.add('exportando');
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120))));
   try {
-    await exportarPNG(el, `programacao-${hojeISO()}.png`, 'Programação e ritmo', b, ['rel-export', 'g-alvo', 'g-cruz', 'g-tip']);
+    await exportarPNG(el, `programacao-${hojeISO()}.png`, 'Programação e ritmo', b, ['rel-export', 'g-alvo', 'g-cruz', 'g-tip'], undefined, formato);
   } finally {
     el.classList.remove('exportando');
     if (det) det.open = aberto;

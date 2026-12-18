@@ -1,22 +1,32 @@
-/** Exporta um elemento da página como PNG (compartilha no celular, baixa no computador). */
-import { toBlob } from 'html-to-image';
+/** Exporta um elemento da página como PNG ou PDF (compartilha no celular, baixa no computador). */
+import { toCanvas } from 'html-to-image';
 import { toast } from './dom';
+import { carregarMotor } from './motores';
 
-export async function exportarPNG(el: HTMLElement, arquivo: string, titulo: string, botao?: HTMLButtonElement, ocultarClasses: string[] = []) {
+export async function exportarPNG(el: HTMLElement, arquivo: string, titulo: string, botao?: HTMLButtonElement, ocultarClasses: string[] = [], /** blocos que mantêm o tamanho de letra da tela (cabeçalhos justos, tabelas largas) */ semAmpliar?: string, formato: 'png' | 'pdf' = 'png') {
+  const pdf = formato === 'pdf';
+  if (pdf) arquivo = arquivo.replace(/\.png$/i, '.pdf');
   const rotulo = botao?.innerHTML;
-  if (botao) { botao.disabled = true; botao.textContent = 'Gerando imagem…'; }
+  if (botao) { botao.disabled = true; botao.textContent = pdf ? 'Gerando PDF…' : 'Gerando imagem…'; }
   // largura da imagem: a da tela, quando for maior que a mínima de exportação (ex.: com o menu recolhido)
   el.style.setProperty('--larg-tela', `${Math.round(el.getBoundingClientRect().width)}px`);
   el.classList.add('exportando');
+  const desfazer = ampliarTexto(el, semAmpliar);
   try {
-    const blob = await toBlob(el, {
-      pixelRatio: 2,
+    const cv = await toCanvas(el, {
+      pixelRatio: 3, // nítida também ao ampliar no celular
       backgroundColor: '#f3f5f9',
       skipFonts: true, // a fonte externa não é embutida; a imagem usa a fonte do sistema
       filter: (n) => !(n instanceof Element && (ocultarClasses.some((c) => n.classList.contains(c)) || (n instanceof HTMLElement && (n.dataset.nav !== undefined || n.dataset.semExportar !== undefined)))),
     });
-    if (!blob) throw new Error('o navegador não gerou a imagem');
-    const file = new File([blob], arquivo, { type: 'image/png' });
+    const paraBlob = (tipo: string, q?: number) => new Promise<Blob>((ok, erro) => cv.toBlob((b) => (b ? ok(b) : erro(new Error('o navegador não gerou a imagem'))), tipo, q));
+    let blob: Blob;
+    if (pdf) {
+      const m = await carregarMotor<{ pdfImagem(j: Uint8Array, t: string): Promise<Uint8Array> }>('motor-export', '__motorExport');
+      const bytes = await m.pdfImagem(new Uint8Array(await (await paraBlob('image/jpeg', 0.93)).arrayBuffer()), titulo);
+      blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
+    } else blob = await paraBlob('image/png');
+    const file = new File([blob], arquivo, { type: blob.type });
     const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
     if (nav.canShare && nav.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
       await nav.share({ files: [file], title: titulo });
@@ -27,12 +37,30 @@ export async function exportarPNG(el: HTMLElement, arquivo: string, titulo: stri
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
-    toast('Imagem gerada.', 'ok');
+    toast(pdf ? 'PDF gerado.' : 'Imagem gerada.', 'ok');
   } catch (err) {
-    if ((err as Error).name !== 'AbortError') toast(`Não foi possível gerar a imagem: ${(err as Error).message}`, 'erro');
+    if ((err as Error).name !== 'AbortError') toast(`Não foi possível gerar ${pdf ? 'o PDF' : 'a imagem'}: ${(err as Error).message}`, 'erro');
   } finally {
+    desfazer();
     el.classList.remove('exportando');
     el.style.removeProperty('--larg-tela');
     if (botao && rotulo !== undefined) { botao.disabled = false; botao.innerHTML = rotulo; }
   }
+}
+
+/**
+ * Letras um pouco maiores só na imagem: textos pequenos (rótulos, legendas) crescem mais que os grandes.
+ * Mede tudo antes de mudar (para um aumento não somar ao do pai) e devolve a função que desfaz.
+ */
+function ampliarTexto(raiz: HTMLElement, semAmpliar?: string): () => void {
+  const els = [raiz, ...raiz.querySelectorAll<HTMLElement>('*')].filter((e) => !(e instanceof SVGElement) && !(semAmpliar && e.closest(semAmpliar)));
+  const tam = els.map((e) => parseFloat(getComputedStyle(e).fontSize) || 0);
+  const antes = els.map((e) => e.style.fontSize);
+  els.forEach((e, i) => {
+    const t = tam[i];
+    if (!t) return;
+    const f = t <= 12 ? 1.18 : t <= 14 ? 1.12 : t <= 20 ? 1.06 : 1;
+    if (f > 1) e.style.fontSize = `${(t * f).toFixed(2)}px`;
+  });
+  return () => els.forEach((e, i) => { e.style.fontSize = antes[i]; });
 }

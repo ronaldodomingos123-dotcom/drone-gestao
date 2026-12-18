@@ -16,9 +16,9 @@ with sync_playwright() as p:
     for rot, vp in [('computador', {'width': 1366, 'height': 900}), ('celular', {'width': 390, 'height': 844})]:
         pg = b.new_page(viewport=vp, accept_downloads=True); er = []; pg.on('pageerror', lambda e: er.append(str(e)))
         pg.goto(URL); pg.wait_for_selector('#g-prog-mes svg')
-        ok(f'[{rot}] botão Salvar imagem', pg.locator('[data-prog-img]').count() == 1)
+        ok(f'[{rot}] botões Salvar imagem e Salvar PDF', pg.locator('[data-prog-img]').count() == 2 and pg.locator('[data-prog-img="pdf"]').count() == 1)
         ok(f'[{rot}] cabeçalho da imagem escondido na tela', not pg.locator('.prog-img-cab').is_visible())
-        with pg.expect_download(timeout=60000) as dl: pg.click('[data-prog-img]')
+        with pg.expect_download(timeout=60000) as dl: pg.click('[data-prog-img]:not([data-prog-img="pdf"])')
         arq = SAIDA / f'programacao-{rot}.png'; dl.value.save_as(str(arq))
         w, h = dim(arq)
         ok(f'[{rot}] PNG {w}×{h} em largura de computador', w >= 2400 and h > 1500)
