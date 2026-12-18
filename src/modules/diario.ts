@@ -11,6 +11,7 @@ import { jornadaFrente } from '../domain/analytics';
 import { somaParadasMin } from '../domain/calc';
 import { MOTIVOS_PARADA, type MotivoParada } from '../domain/types';
 import { podeGravar } from '../data/nuvem';
+import { formVooApp } from './cadastros';
 import { metaDiaria } from '../domain/metas';
 import { preverTermino } from '../domain/previsao';
 import type { LeituraClima, Operacao } from '../domain/types';
@@ -61,6 +62,15 @@ export function renderDiario(raiz: HTMLElement) {
     if ((e.target as HTMLElement).closest('[data-obs-nova]')) { novaObservacaoTela(host); return; }
     if ((e.target as HTMLElement).closest('[data-turno-excluir]')) { excluirTurnoTela(host); return; }
     if ((e.target as HTMLElement).closest('[data-turno-trocar]')) { trocarTurnoTela(host); return; }
+    const tdr = (e.target as HTMLElement).closest('[data-tdr-editar]') as HTMLElement | null;
+    if (tdr) {
+      const aid = tdr.dataset.tdrEditar!;
+      const reg = (estado.ds.voosApp ?? []).find((x) => x.aeronaveId === aid && x.de <= dia && dia <= x.ate);
+      const t = ultimoTempos.find((x) => x.aeronaveId === aid);
+      formVooApp(null, reg, reg ? undefined : { aeronaveId: aid, de: dia, ate: dia, horasVoo: t?.vooMin ? t.vooMin / 60 : undefined, areaHa: t?.areaVoo ?? t?.area, voos: t?.voos ?? undefined, litros: t?.litros ?? undefined }, () => desenhar(host));
+      if (reg && (reg.de !== dia || reg.ate !== dia)) toast(`Este registro vale de ${fmtData(reg.de)} a ${fmtData(reg.ate)}: a correção muda o período todo.`, 'info');
+      return;
+    }
     const be = (e.target as HTMLElement).closest('[data-obs-editar],[data-obs-excluir]') as HTMLElement | null;
     if (be) { void acaoObservacao(host, be); return; }
     const bi = (e.target as HTMLElement).closest('[data-acao="imagem"]') as HTMLButtonElement | null;
@@ -502,8 +512,11 @@ function blocoProgresso(progs: import('../domain/diario').ProgressoCampanhaDia[]
 
 // ---------------- Para onde foi o tempo de cada drone ----------------
 const durTdr = (min: number) => formatarDuracao(Math.round(min));
+let ultimoTempos: TempoDrone[] = [];
 function blocoTempoDrones(ts: TempoDrone[], meta: number): string {
+  ultimoTempos = ts;
   if (!ts.length) return '';
+  const edita = podeGravar();
   const algumVoo = ts.some((t) => t.vooMin !== null);
   const barra = (t: TempoDrone) => {
     const J = Math.max(1, t.jornadaMin);
@@ -522,13 +535,13 @@ function blocoTempoDrones(ts: TempoDrone[], meta: number): string {
       <td class="dir">${t.voos ?? '—'}</td>
       <td class="dir">${t.voos ? esc(fmtNum((t.areaVoo ?? t.area) / t.voos, 2)) : '—'}</td>
       <td class="dir">${t.voos && t.chaoMin !== null ? `${esc(fmtNum(t.chaoMin / t.voos, 1))} min` : '—'}</td>
-      <td class="dir">${t.litros ? `${esc(fmtNum(t.litros / (t.areaVoo ?? t.area), 1))} L/ha` : '—'}</td></tr>`;
+      <td class="dir">${t.litros ? `${esc(fmtNum(t.litros / (t.areaVoo ?? t.area), 1))} L/ha` : '—'}</td>${edita ? `<td class="dir" data-sem-exportar><button class="btn btn-sec btn-peq" data-tdr-editar="${esc(t.aeronaveId)}" title="Corrigir horas no ar, voos, área e calda do app do drone neste dia">${icone('config', 14)} Editar</button></td>` : ''}</tr>`;
   };
   return `<section class="cartao tdr">
-    <header class="cartao-cab"><div><h2 class="dia-tit">${icone('relogio', 16)} Para onde foi o tempo de cada drone</h2><p>Jornada do drone = no ar (app do drone) + no chão (abastecer, trocar bateria, manobrar sem aplicar) + paradas lançadas</p></div></header>
+    <header class="cartao-cab"><div><h2 class="dia-tit">${icone('relogio', 16)} Para onde foi o tempo de cada drone</h2><p>Jornada do drone = no ar (app do drone) + no chão (abastecer, trocar bateria, manobrar sem aplicar) + paradas lançadas. No ar, voos e calda: do app do drone (ou do KML) — corrija em <b>Editar</b>; jornada e paradas: do fechamento e da linha do tempo.</p></div></header>
     <div class="tdr-barras">${ts.map((t) => `<div class="tdr-linha"><div class="tdr-nome"><b>${esc(nome.aeronave(t.aeronaveId))}</b><small>${esc(fmtNum(t.area, 2))} ha · jornada ${esc(durTdr(t.jornadaMin))}</small></div><div class="tdr-barra">${barra(t)}</div></div>`).join('')}</div>
     <div class="tdr-leg">${algumVoo ? '<span><i class="tdr-ar"></i>No ar</span><span><i class="tdr-chao"></i>No chão (sem parada lançada)</span>' : '<span><i class="tdr-ef"></i>Aplicando (inclui o tempo no chão)</span>'}<span><i class="tdr-par"></i>Paradas lançadas</span>${ts.some((t) => t.vooMin === null) ? '<span class="muted" data-sem-exportar>Sem horas em voo: lance em Aeronaves → Horas em voo (app do drone)</span>' : ''}</div>
-    <div class="tabela-rolagem"><table class="tabela tabela-simples tdr-tab"><thead><tr><th>Drone</th><th class="dir">ha/h em voo<small class="bloco">meta ${esc(fmtNum(meta, 0))}</small></th><th class="dir">ha/h efetivo<small class="bloco">tempo de campo</small></th><th class="dir">ha/h da jornada</th><th class="dir">Voos</th><th class="dir">ha por voo</th><th class="dir">Chão por voo</th><th class="dir">Calda real</th></tr></thead>
+    <div class="tabela-rolagem"><table class="tabela tabela-simples tdr-tab"><thead><tr><th>Drone</th><th class="dir">ha/h em voo<small class="bloco">meta ${esc(fmtNum(meta, 0))}</small></th><th class="dir">ha/h efetivo<small class="bloco">tempo de campo</small></th><th class="dir">ha/h da jornada</th><th class="dir">Voos</th><th class="dir">ha por voo</th><th class="dir">Chão por voo</th><th class="dir">Calda real</th>${podeGravar() ? '<th data-sem-exportar></th>' : ''}</tr></thead>
     <tbody>${ts.map(lin).join('')}</tbody></table></div>
   </section>`;
 }

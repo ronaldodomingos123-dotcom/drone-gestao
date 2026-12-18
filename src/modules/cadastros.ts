@@ -331,18 +331,20 @@ function celConferencia(r: RegistroVooApp): string {
     : `<span class="selo selo-atencao">${c.diferenca > 0 ? 'lançado a mais' : 'lançado a menos'} ${esc(fmtNum(Math.abs(c.diferenca), 2))} ha</span> <small class="bloco muted">${esc(conta)}</small>`;
 }
 
-function formVooApp(host: HTMLElement, r?: RegistroVooApp) {
+/** Formulário de horas em voo (app do drone). `ini` pré-preenche um registro novo; `depois` roda ao salvar (ex.: redesenhar o Diário). */
+export function formVooApp(host: HTMLElement | null, r?: RegistroVooApp, ini?: Partial<RegistroVooApp>, depois?: () => void) {
   const { ds } = estado;
   const hoje = hojeISO();
+  const v0: Partial<RegistroVooApp> = r ?? ini ?? {};
   const m = abrirModal(r ? 'Editar horas em voo' : 'Lançar horas em voo', `
     <div class="form-grade">
-      <label class="campo"><span>Drone</span><select data-v="ac">${ds.aeronaves.map((a) => `<option value="${esc(a.id)}" ${a.id === r?.aeronaveId ? 'selected' : ''}>${esc(a.identificacao)} · série ${esc(a.numeroSerie)}</option>`).join('')}</select></label>
-      <label class="campo"><span>De</span><input type="date" data-v="de" value="${esc(r?.de ?? hoje)}"></label>
-      <label class="campo"><span>Até</span><input type="date" data-v="ate" value="${esc(r?.ate ?? hoje)}"></label>
-      <label class="campo"><span>Horas em voo</span><input data-v="h" inputmode="decimal" placeholder="ex.: 22,62 ou 22:37" value="${r ? esc(String(r.horasVoo).replace('.', ',')) : ''}"></label>
-      <label class="campo"><span>Área no app do drone (ha)</span><input data-v="a" inputmode="decimal" placeholder="ex.: 571,33" value="${r ? esc(String(r.areaHa).replace('.', ',')) : ''}"></label>
-      <label class="campo"><span>Voos (opcional)</span><input data-v="n" inputmode="numeric" value="${r?.voos ?? ''}"></label>
-      <label class="campo"><span>Calda total, L (opcional)</span><input data-v="l" inputmode="decimal" value="${r?.litros ? esc(String(r.litros).replace('.', ',')) : ''}"></label>
+      <label class="campo"><span>Drone</span><select data-v="ac">${ds.aeronaves.map((a) => `<option value="${esc(a.id)}" ${a.id === v0.aeronaveId ? 'selected' : ''}>${esc(a.identificacao)} · série ${esc(a.numeroSerie)}</option>`).join('')}</select></label>
+      <label class="campo"><span>De</span><input type="date" data-v="de" value="${esc(v0.de ?? hoje)}"></label>
+      <label class="campo"><span>Até</span><input type="date" data-v="ate" value="${esc(v0.ate ?? hoje)}"></label>
+      <label class="campo"><span>Horas em voo</span><input data-v="h" inputmode="decimal" placeholder="ex.: 22,62 ou 22:37" value="${v0.horasVoo ? esc(String(Math.round(v0.horasVoo * 100) / 100).replace('.', ',')) : ''}"></label>
+      <label class="campo"><span>Área no app do drone (ha)</span><input data-v="a" inputmode="decimal" placeholder="ex.: 571,33" value="${v0.areaHa ? esc(String(Math.round(v0.areaHa * 100) / 100).replace('.', ',')) : ''}"></label>
+      <label class="campo"><span>Voos (opcional)</span><input data-v="n" inputmode="numeric" value="${v0.voos ?? ''}"></label>
+      <label class="campo"><span>Calda total, L (opcional)</span><input data-v="l" inputmode="decimal" value="${v0.litros ? esc(String(Math.round(v0.litros * 10) / 10).replace('.', ',')) : ''}"></label>
       <label class="campo"><span>Observação (opcional)</span><input data-v="o" placeholder="ex.: operador Alan" value="${esc(r?.observacao ?? '')}"></label>
       <label class="campo"><span>Área sem registro no app do drone (ha, opcional)</span><input data-v="aj" inputmode="decimal" placeholder="ex.: 2,38" value="${r?.ajusteHa ? esc(String(r.ajusteHa).replace('.', ',')) : ''}"><small>Aplicada mas não registrada pelo drone (perda de sinal). Entra na conferência, não no ha/h em voo.</small></label>
       <label class="campo"><span>Motivo</span><input data-v="ajm" placeholder="perda de sinal" value="${esc(r?.ajusteMotivo ?? '')}"></label>
@@ -356,6 +358,6 @@ function formVooApp(host: HTMLElement, r?: RegistroVooApp) {
     const horas = lerHoras(q('h').value);
     const erro = alterar((d) => gravarRegistroVoo(d, { aeronaveId: q('ac').value, de: q('de').value, ate: q('ate').value, horasVoo: horas ?? 0, areaHa: dec(q('a').value) ?? 0, voos: num(q('n').value), litros: dec(q('l').value), observacao: q('o').value, ajusteHa: dec(q('aj').value), ajusteMotivo: q('ajm').value }, novoId, new Date().toISOString()));
     if (erro) { q('msg').innerHTML = aviso('critico', esc(erro)); return; }
-    m.fechar(); toast('Horas em voo salvas.', 'ok'); desenharVooApp(host);
+    m.fechar(); toast('Horas em voo salvas.', 'ok'); if (host) desenharVooApp(host); depois?.();
   });
 }
