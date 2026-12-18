@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Insumos por talhão também com 1 produto (v1.16.4)
+
+- O quadro "Insumos por talhão" (Fechamento do dia e Aplicado da OS) aparece para toda OS com produto na calda (antes só com 2+); OS com calda vazia mostra o aviso "sem produtos" para cadastrar a calda. Teste: `tests/e2e/insumo_fechamento.py` (12).
+
 ## Turno noturno sem depender do turno cadastrado; Trocar turno no Diário (v1.16.3)
 
 - A madrugada de um fechamento que passou da meia-noite é reconhecida mesmo com o turno errado (ex.: gravado como 1º turno): o fechamento passa a marcar `diaSeguinte` no voo e, nos já gravados, vale o próprio fechamento (voo que atravessa a meia-noite → os que começam antes do horário dele são da madrugada). Diário mostra 18:40 → 05:00 +1 dia, jornada e clima certos.
