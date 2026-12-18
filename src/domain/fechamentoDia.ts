@@ -410,6 +410,7 @@ export function previaFechamento(dsOrig: Dataset, f: FichaDia, gerarId: (p: stri
   const temKml = !!f.kml && Object.keys(f.kml).length > 0;
   for (const op of r.ops) {
     op.fechamentoDia = f.data;
+    if (op.data !== f.data) op.diaSeguinte = true; // trecho depois da meia-noite (o boletim deu a data real)
     op.data = f.data; // turno noturno: as horas depois da meia-noite entram no dia da ficha (dia em que o turno começou)
     const k = f.kml?.[`${op.osId}|${op.aeronaveId}`];
     if (k) {

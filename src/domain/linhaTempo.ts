@@ -188,3 +188,19 @@ export function excluirTurnoDia(ds: Dataset, data: string, turnoId: string, moti
   registrar(ds, { entidade: 'operacao', entidadeId: c.ops[0]?.id ?? data, acao: 'excluir', resumo: `Turno excluído: ${turno} em ${data} · ${c.ops.length} voo(s), ${c.area.toFixed(2).replace('.', ',')} ha, ${c.paradas.length} parada(s)${c.diasParados.length ? `, ${c.diasParados.length} registro(s) de turno sem aplicação` : ''}`, motivo: motivo.trim(), antes: { operacoes: c.ops, paradas: c.paradas, diasParados: c.diasParados } });
   return null;
 }
+
+/** Troca o turno (e o líder) de tudo o que foi lançado num turno de um dia: voos e "turno sem aplicação". */
+export function trocarTurnoDia(ds: Dataset, data: string, deTurno: string, paraTurno: string, liderId: string, motivo: string): string | null {
+  if (!paraTurno) return 'Escolha o turno certo.';
+  if (paraTurno === deTurno && !liderId) return 'Escolha um turno ou líder diferente.';
+  const c = conteudoTurnoDia(ds, data, deTurno);
+  if (!c.ops.length && !c.diasParados.length) return 'Nada lançado neste turno nesta data.';
+  const lider = liderId || ds.turnos.find((t) => t.id === paraTurno)?.liderId || '';
+  const antes = c.ops.map((o) => ({ id: o.id, turnoId: o.turnoId, liderId: o.liderId }));
+  for (const o of c.ops) { o.turnoId = paraTurno; if (lider) o.liderId = lider; }
+  for (const d of c.diasParados) d.turnoId = paraTurno;
+  const nomeT = (id: string) => ds.turnos.find((t) => t.id === id)?.nome ?? 'sem turno';
+  const nomeL = ds.colaboradores.find((x) => x.id === lider)?.nome ?? '';
+  registrar(ds, { entidade: 'operacao', entidadeId: c.ops[0]?.id ?? data, acao: 'editar', resumo: `Turno trocado em ${data}: ${nomeT(deTurno)} → ${nomeT(paraTurno)}${nomeL ? ` (líder ${nomeL})` : ''} · ${c.ops.length} voo(s), ${c.area.toFixed(2).replace('.', ',')} ha`, motivo: motivo.trim() || undefined, antes: { operacoes: antes } });
+  return null;
+}

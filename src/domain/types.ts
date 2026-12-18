@@ -225,6 +225,8 @@ export interface Operacao {
   criadoEm: string; // ISO
   /** Data do Fechamento do dia que gerou esta operação (ficha diária); reimportar o dia substitui. */
   fechamentoDia?: string;
+  /** Voo da madrugada de um turno que passou da meia-noite: fica no dia da ficha (`data`), mas aconteceu no dia seguinte. */
+  diaSeguinte?: boolean;
   /** Medido no KML de voo: cargas, tempo com o drone no ar, volume pulverizado e taxa real. */
   voo?: { origem: 'kml'; cargas: number; tempoVooMin: number; volumeL: number; taxaLHa: number | null; foraTaxa: number; dividido: boolean };
 }

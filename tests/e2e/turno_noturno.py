@@ -38,6 +38,28 @@ with sync_playwright() as p:
     m_ini = re.search(r'HORA INICIAL\s*\n\s*(\d{2}:\d{2})', txt, re.I); m_fim = re.search(r'HORA FINAL\s*\n\s*(\d{2}:\d{2})\s*(\+1 dia)?', txt, re.I)
     ok(f'Diário: hora inicial 18:40 e final 05:00 +1 dia ({m_ini and m_ini.group(1)} / {m_fim and m_fim.group(0).split(chr(10))[-1]})', bool(m_ini and m_fim) and m_ini.group(1) == '18:40' and m_fim.group(1) == '05:00' and bool(m_fim.group(2)))
     pg.screenshot(path='/tmp/diario-noturno.png', full_page=False)
+    d = pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")
+    ok('fechamento novo marca o voo da madrugada (diaSeguinte)', [o.get('diaSeguinte', False) for o in sorted((o for o in d['operacoes'] if o.get('fechamentoDia')), key=lambda o: o['horaInicio'])] == [True, False])
+    # como os dados já gravados do Raphael: sem a marca nova e com o turno "1º Turno" (05:00–15:50, não passa da meia-noite)
+    pg.evaluate("""() => { const k='dap-proto-v1:dataset'; const d=JSON.parse(localStorage.getItem(k));
+      d.turnos.push({ id: 'tn1', nome: '1º Turno', horaInicio: '05:00', horaFim: '15:50', liderId: d.turnos[0].liderId, ativo: true });
+      for (const o of d.operacoes) if (o.fechamentoDia) { delete o.diaSeguinte; o.turnoId = 'tn1'; }
+      localStorage.setItem(k, JSON.stringify(d)); }""")
+    pg.goto('about:blank'); pg.goto(URL + '#/relatorios/diario'); pg.wait_for_timeout(800)
+    txt = pg.locator('main').inner_text()
+    m_ini = re.search(r'HORA INICIAL\s*\n\s*(\d{2}:\d{2})', txt, re.I); m_fim = re.search(r'HORA FINAL\s*\n\s*(\d{2}:\d{2})\s*(\+1 dia)?', txt, re.I)
+    m_jor = re.search(r'JORNADA\s*\n\s*([^\n]+)', txt, re.I); m_t = re.search(r'TEMP\. INICIAL\s*\n\s*[\d,]+\s*°C\s*\n\s*(\d{2}:\d{2})', txt, re.I)
+    ok(f'dados já gravados + "1º Turno": Diário 18:40 → 05:00 +1 dia, jornada 10h 20min, clima inicial às 18:40 ({m_ini and m_ini.group(1)} / {m_fim and m_fim.group(1)} / {m_jor and m_jor.group(1)} / {m_t and m_t.group(1)})',
+       bool(m_ini and m_fim and m_jor and m_t) and m_ini.group(1) == '18:40' and m_fim.group(1) == '05:00' and bool(m_fim.group(2)) and '10h 20min' in m_jor.group(1) and m_t.group(1) == '18:40')
+    # Trocar turno no Diário: gravado como 1º Turno, era o Turno B (2º)
+    pg.click('[data-turno-trocar]'); pg.wait_for_selector('[data-tt-para]')
+    pg.select_option('[data-tt-de]', 'tn1'); pg.select_option('[data-tt-para]', 'tn'); pg.fill('[data-tt-mot]', 'era o 2º turno')
+    pg.click('[data-tt-ok]'); pg.wait_for_timeout(600)
+    d = pg.evaluate("JSON.parse(localStorage.getItem('dap-proto-v1:dataset'))")
+    ops = [o for o in d['operacoes'] if o.get('fechamentoDia')]
+    ok('Trocar turno: voos passam para o turno certo, com o líder dele, e fica no Histórico', all(o['turnoId'] == 'tn' for o in ops) and any('Turno trocado' in a['resumo'] and '1º Turno → Turno B' in a['resumo'] for a in d['auditoria']))
+    txt = pg.locator('main').inner_text()
+    ok('Diário mostra o turno certo e as horas certas', 'Turno B' in txt and re.search(r'HORA INICIAL\s*\n\s*18:40', txt, re.I) is not None)
     ok('sem erros de página', not er)
     b.close()
 for r, n in res: print(r, n)

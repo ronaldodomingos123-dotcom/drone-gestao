@@ -4,7 +4,7 @@
  */
 import { areaOperacao, ultimo, formatarDuracao, intervaloDatas, produtividadeEfetiva, produtividadeOperacional, safeDiv } from '../domain/calc';
 import { adicionarDroneNaoOperou, adicionarObservacao, MOTIVOS_NAO_OPEROU, datasComOperacao, editarObservacao, resumoDia, type FiltroDia } from '../domain/diario';
-import { adicionarParada, conteudoTurnoDia, editarEvento, excluirEvento, excluirTurnoDia, excluirVoos, voosNaHora } from '../domain/linhaTempo';
+import { adicionarParada, conteudoTurnoDia, trocarTurnoDia, editarEvento, excluirEvento, excluirTurnoDia, excluirVoos, voosNaHora } from '../domain/linhaTempo';
 import { novoId } from '../data/repository';
 import { tempoPorDrone, vooNoPeriodo, type TempoDrone } from '../domain/vooApp';
 import { jornadaFrente } from '../domain/analytics';
@@ -60,6 +60,7 @@ export function renderDiario(raiz: HTMLElement) {
     if ((e.target as HTMLElement).closest('[data-ev-nova]')) { novaParadaTela(host); return; }
     if ((e.target as HTMLElement).closest('[data-obs-nova]')) { novaObservacaoTela(host); return; }
     if ((e.target as HTMLElement).closest('[data-turno-excluir]')) { excluirTurnoTela(host); return; }
+    if ((e.target as HTMLElement).closest('[data-turno-trocar]')) { trocarTurnoTela(host); return; }
     const be = (e.target as HTMLElement).closest('[data-obs-editar],[data-obs-excluir]') as HTMLElement | null;
     if (be) { void acaoObservacao(host, be); return; }
     const bi = (e.target as HTMLElement).closest('[data-acao="imagem"]') as HTMLButtonElement | null;
@@ -223,7 +224,7 @@ function desenhar(host: HTMLElement) {
       <button class="btn btn-sec btn-peq" data-nav="ultimo">${icone('calendario', 15)} Último dia</button>
       <button class="btn btn-sec btn-peq" data-acao="imagem">${icone('camadas', 15)} Exportar imagem</button>
       <button class="btn btn-sec btn-peq" data-acao="imprimir">${icone('relatorio', 15)} Imprimir</button>
-      ${podeGravar() && estado.ds.operacoes.some((o) => o.data === dia) ? `<button class="btn btn-sec btn-peq btn-perigo-txt" data-turno-excluir>${icone('lixo', 15)} Excluir turno</button>` : ''}
+      ${podeGravar() && estado.ds.operacoes.some((o) => o.data === dia) ? `<button class="btn btn-sec btn-peq btn-perigo-txt" data-turno-excluir>${icone('lixo', 15)} Excluir turno</button><button class="btn btn-sec btn-peq" data-turno-trocar>${icone('relogio', 15)} Trocar turno</button>` : ''}
       ${botoesExportar()}
     </div>
     ${corpo}
@@ -386,6 +387,34 @@ function novaParadaTela(host: HTMLElement) {
     const erro = alterar((ds) => adicionarParada(ds, v.opIds, { hora, horaRetomada: q<HTMLInputElement>('[data-np-ret]').value || undefined, motivo: q<HTMLSelectElement>('[data-np-motivo]').value as MotivoParada, observacoes: q<HTMLInputElement>('[data-np-obs]').value, responsavel: responsavelAtual() }, novoId));
     if (erro) { msg(erro); return; }
     m.fechar(); toast('Parada adicionada.', 'ok'); desenhar(host);
+  });
+}
+
+/** Trocar o turno (e o líder) de um turno já lançado no dia — ex.: gravado como 1º turno, mas era o 2º. */
+function trocarTurnoTela(host: HTMLElement) {
+  const ds = estado.ds;
+  const turnos = [...new Set(ds.operacoes.filter((o) => o.data === dia).map((o) => o.turnoId ?? ''))];
+  if (!turnos.length) return;
+  const rot = (t: string) => (t ? nome.turno(t) : 'Sem turno');
+  const ini = filtro.turnoId && turnos.includes(filtro.turnoId) ? filtro.turnoId : turnos[0];
+  const resumo = (t: string) => { const c = conteudoTurnoDia(ds, dia, t); return `${c.ops.length} voo(s) · ${fmtHa(c.area, 2)}`; };
+  const lideres = ds.colaboradores.filter((c) => c.ativo !== false);
+  const m = abrirModal('Trocar turno do dia', `
+    <label class="campo"><span>Turno lançado</span><select data-tt-de>${turnos.map((t) => `<option value="${esc(t)}" ${t === ini ? 'selected' : ''}>${esc(rot(t))} — ${esc(resumo(t))}</option>`).join('')}</select></label>
+    <label class="campo"><span>Turno certo</span><select data-tt-para><option value="">Selecione…</option>${ds.turnos.map((t) => `<option value="${esc(t.id)}">${esc(t.nome)} (${esc(t.horaInicio)}–${esc(t.horaFim)})</option>`).join('')}</select></label>
+    <label class="campo"><span>Líder</span><select data-tt-lider><option value="">O do turno escolhido</option>${lideres.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></label>
+    <label class="campo"><span>Motivo (opcional)</span><input data-tt-mot placeholder="Ex.: lançado no 1º turno, era o 2º"></label>
+    <p class="nota">Muda só o turno e o líder desses voos (e do "turno sem aplicação", se houver). Áreas, horários, paradas e observações ficam iguais. Fica no Histórico.</p>
+    <div data-tt-msg></div>`,
+  { rodapeHTML: `<button class="btn btn-sec" data-fechar>Cancelar</button><button class="btn btn-pri" data-tt-ok>Trocar turno</button>` });
+  const q = <T extends HTMLElement>(sel: string) => m.el.querySelector(sel) as T;
+  q<HTMLButtonElement>('[data-tt-ok]').addEventListener('click', () => {
+    const de = q<HTMLSelectElement>('[data-tt-de]').value, para = q<HTMLSelectElement>('[data-tt-para]').value;
+    const erro = alterar((d) => trocarTurnoDia(d, dia, de, para, q<HTMLSelectElement>('[data-tt-lider]').value, q<HTMLInputElement>('[data-tt-mot]').value));
+    if (erro) { q<HTMLElement>('[data-tt-msg]').innerHTML = aviso('critico', esc(erro)); return; }
+    m.fechar(); toast(`Turno de ${fmtData(dia)}: ${rot(de)} → ${nome.turno(para)}.`, 'ok');
+    if (filtro.turnoId === de) filtro.turnoId = para;
+    desenhar(host);
   });
 }
 
