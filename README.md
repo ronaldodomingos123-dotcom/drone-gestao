@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Diário: Editar turno — data, turno e líder (v1.16.5)
+
+- "Trocar turno" vira **Editar turno**: muda a **data**, o turno e/ou o líder de um turno já lançado; voos (`data` e `fechamentoDia`), paradas (mesma hora, novo dia) e "turno sem aplicação" vão juntos. Recusa se a nova data já tem voos do mesmo turno com os mesmos drones. Fica no Histórico. Testes: `tests/calc.test.ts` (87), `tests/e2e/turno_noturno.py` (13).
+
 ## Insumos por talhão também com 1 produto (v1.16.4)
 
 - O quadro "Insumos por talhão" (Fechamento do dia e Aplicado da OS) aparece para toda OS com produto na calda (antes só com 2+); OS com calda vazia mostra o aviso "sem produtos" para cadastrar a calda. Teste: `tests/e2e/insumo_fechamento.py` (12).
