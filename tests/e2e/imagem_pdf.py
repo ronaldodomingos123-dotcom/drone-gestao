@@ -16,6 +16,6 @@ with sync_playwright() as p:
         r = PdfReader(io.BytesIO(dados)); pag = r.pages[0]; w, h = float(pag.mediabox.width), float(pag.mediabox.height)
         im = list(pag.images)[0].image
         ok(f'[{nome}] 1 página, imagem {im.size[0]} px de largura (3×)', len(r.pages) == 1 and im.size[0] >= 3000)
-        ok(f'[{nome}] folha {w:.0f}×{h:.0f} pt', (w > h) == (im.size[0] > im.size[1]) and min(w, h) >= 595)
+        ok(f'[{nome}] folha {w:.0f}×{h:.0f} pt sem borda (largura do A4, proporção da imagem)', round(w) in (595, 842) and abs(h / w - im.size[1] / im.size[0]) < 0.01)
     ok('sem erros', not er); b.close()
 print(f'{sum(res)}/{len(res)} passaram')

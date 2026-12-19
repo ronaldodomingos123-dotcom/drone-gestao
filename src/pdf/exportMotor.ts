@@ -176,17 +176,16 @@ async function lerXlsx(dados: ArrayBuffer): Promise<(string | number | null)[][]
 
 /** Uma imagem (JPEG) numa página A4 deitada, centralizada e com margem. */
 /**
- * PDF de uma página com a imagem. Imagem mais larga que alta → A4 deitado; até 1,5× mais alta que larga → A4 em pé;
- * mais comprida (ex.: Diário) → uma página só, da largura do A4 e da altura da imagem (nada é cortado nem fica miúdo).
+ * PDF de uma página com a imagem ocupando a folha inteira (sem borda branca): largura do A4 (deitado se a imagem for
+ * mais larga que alta, em pé se for mais alta) e altura proporcional à imagem — nada é cortado nem fica miúdo.
  */
 async function pdfImagem(jpg: Uint8Array, titulo: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create(); doc.setTitle(titulo); doc.setCreator('Gestão de Aplicações com Drones');
   const im = await doc.embedJpg(jpg);
-  const mg = 18, r = im.height / im.width;
-  const [PW, PH] = r <= 1 ? [841.89, 595.28] : r <= 1.5 ? [595.28, 841.89] : [595.28, (595.28 - mg * 2) * r + mg * 2];
+  const r = im.height / im.width;
+  const PW = r <= 1 ? 841.89 : 595.28, PH = PW * r;
   const pg = doc.addPage([PW, PH]);
-  const k = Math.min((PW - mg * 2) / im.width, (PH - mg * 2) / im.height); const w = im.width * k, h = im.height * k;
-  pg.drawImage(im, { x: (PW - w) / 2, y: (PH - h) / 2, width: w, height: h });
+  pg.drawImage(im, { x: 0, y: 0, width: PW, height: PH });
   return doc.save();
 }
 
