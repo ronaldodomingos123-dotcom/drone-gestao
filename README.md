@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Sequência: cartões compactos na imagem/PDF (v1.17.1)
+
+- Na imagem/PDF, cada OS dos cartões Concluídas / Em andamento / A seguir ocupa uma linha só (número · fazenda · selo da OS · área; obstáculo logo abaixo da área), com espaçamento menor; a dica "Mude em Concluídas na lista" fica só na tela. Testes: `seq_imagem.py` (10), `seq_todas.py` (25), `imagem_pdf.py` (10).
+
 ## Imagens mais nítidas, Salvar PDF e OS em destaque (v1.17.0)
 
 - "Salvar imagem" (Sequência, Diário, Programação, Dashboard) gera em resolução 3× e com letras um pouco maiores (rótulos e legendas pequenos crescem mais); cabeçalho do Diário e tabela da Sequência mantêm o tamanho da tela para não cortar.
