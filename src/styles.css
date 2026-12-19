@@ -506,6 +506,14 @@ tr.invalido td, .produto-linha.invalido, .clima-cartao.invalido, .parada-linha.i
 #diario.exportando .dia-linha { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 #diario.exportando .dia-dupla { grid-template-columns: 1.4fr 1fr; }
 #diario.exportando .dia-dupla.inv { grid-template-columns: 1fr 2.2fr; }
+/* linha do tempo comprida: na imagem ocupa a largura toda e quebra em linhas (sem barra de rolagem nem corte) */
+#diario.exportando .dia-dupla.inv:has(.dia-tempo .ev:nth-child(8)) { grid-template-columns: 1fr; }
+#diario.exportando .dia-tempo { flex-wrap: wrap; overflow: visible; row-gap: 14px; }
+#diario.exportando .dia-tempo .ev { flex: 0 0 calc(100% / 9); box-sizing: border-box; }
+/* cabeçalho com turno/líder comprido: os cartões passam para a linha de baixo em vez de espremer o título */
+#diario.exportando .dia-cab:has(.dia-cab-chips .dia-chip:last-child b:not(:empty)) { flex-wrap: wrap; row-gap: 12px; }
+#diario.exportando .dia-cab-tit { flex: 1 0 420px; }
+#diario.exportando .dia-cab-chips { flex-shrink: 1; min-width: 0; }
 
 .rel-lista { padding: 6px; }
 .rel-item { display: flex; align-items: center; gap: 12px; padding: 14px 14px; border-radius: 10px; text-decoration: none; color: var(--texto); border-bottom: 1px solid var(--linha); }
