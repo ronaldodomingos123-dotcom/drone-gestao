@@ -299,8 +299,8 @@ async function salvarMapa(raiz: HTMLElement, b: HTMLButtonElement, formato: 'png
     } else {
       const jpg: Blob | null = await new Promise((ok) => fin.toBlob(ok, 'image/jpeg', 0.93));
       if (!jpg) throw new Error('o navegador não gerou a imagem');
-      const m = await carregarMotor<{ pdfImagem(j: Uint8Array, t: string): Promise<Uint8Array> }>('motor-export', '__motorExport');
-      const bytes = await m.pdfImagem(new Uint8Array(await jpg.arrayBuffer()), 'Mapa de aplicação');
+      const m = await carregarMotor<{ pdfImagem(j: Uint8Array, t: string, a4?: boolean): Promise<Uint8Array> }>('motor-export', '__motorExport');
+      const bytes = await m.pdfImagem(new Uint8Array(await jpg.arrayBuffer()), 'Mapa de aplicação', true);
       await baixar(new Blob([bytes as BlobPart], { type: "application/pdf" }), `mapa-aplicacao-${hojeISO()}.pdf`, 'application/pdf');
     }
     toast(`${formato === 'pdf' ? 'PDF gerado' : 'Imagem gerada'}${semSat ? ' (sem o satélite: o servidor de imagens não liberou)' : ''}.`, 'ok');
