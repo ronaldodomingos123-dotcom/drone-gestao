@@ -157,6 +157,14 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Imagens mais nítidas, Salvar PDF e OS em destaque (v1.17.0)
+
+- "Salvar imagem" (Sequência, Diário, Programação, Dashboard) gera em resolução 3× e com letras um pouco maiores (rótulos e legendas pequenos crescem mais); cabeçalho do Diário e tabela da Sequência mantêm o tamanho da tela para não cortar.
+- Novo "Salvar PDF" na Sequência, no Diário e na Programação: 1 página com a imagem em alta resolução — A4 deitado para imagem larga, A4 em pé até 1,5× mais alta, ou uma página da largura do A4 e da altura do conteúdo (Diário longo), sem cortar.
+- Na imagem/PDF: campo de data como dd/mm/aaaa; subtítulo do Diário inteiro; trecho estreito da barra de paradas mostra só o tempo; detalhe da fazenda na Sequência quebra linha em vez de "…"; sem espaço vazio no fim; cabeçalho do Diário com turno/líder comprido passa os cartões para a linha de baixo; linha do tempo longa quebra em linhas.
+- Sequência: número da OS em selo azul ao lado da fazenda (tabela) e abaixo do nome (cartões), também na tela.
+- Testes: `tests/e2e/imagem_pdf.py` (10, novo); `prog_imagem.py` (12) e `seq_todas.py` (25) ajustados à nova resolução/botões.
+
 ## Sequência: cartão "Concluídas" compacto na imagem/PDF (v1.16.9)
 
 - Como o "A seguir", o cartão "Concluídas (no período)" mostra só as 6 primeiras na imagem/PDF, com "e mais N concluídas · X ha — lista completa na tabela abaixo"; a folha fica menor e mais legível. Teste: `tests/e2e/seq_todas_campanhas.py` (8).
