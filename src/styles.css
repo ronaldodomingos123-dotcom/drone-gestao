@@ -1088,6 +1088,16 @@ b.nv-ok { color: #1f7a45; } b.nv-aviso { color: #8a5a00; } b.nv-erro { color: #a
 #seq.exportando .seq-card.c-seg .seq-card-it:nth-of-type(n+7),
 #seq.exportando .seq-card.c-conc .seq-card-it:nth-of-type(n+7) { display: none; }
 #seq.exportando .seq-card-mais { display: block; }
+/* cartões compactos na imagem/PDF: uma linha por OS (nome · selo da OS · área), espaçamento menor */
+#seq.exportando .seq-card-lista { gap: 4px; padding: 6px; }
+#seq.exportando .seq-card-it { padding: 5px 8px; gap: 6px; }
+#seq.exportando .seq-card-nome { flex-direction: row; align-items: center; gap: 6px; }
+#seq.exportando .seq-card-nome .seq-card-faz { flex: 1 1 auto; max-width: none; }
+#seq.exportando .seq-card-nome .seq-os { flex-shrink: 0; }
+#seq.exportando .seq-card-ha small { line-height: 1.15; }
+#seq.exportando .seq-card-ha { line-height: 1.2; }
+#seq.exportando .seq-card-vazio { margin: 4px 0; }
+#seq.exportando .seq-card footer { padding: 7px 12px; }
 #seq.exportando .seq-t .seq-os { font-size: 12.5px; }
 /* na imagem a linha de detalhe da fazenda quebra em vez de cortar com "…" */
 #seq.exportando .seq-t td:nth-child(3) small.bloco { white-space: normal; overflow: visible; max-width: 300px; }
