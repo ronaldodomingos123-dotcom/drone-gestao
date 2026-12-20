@@ -157,6 +157,13 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Relatórios → Caderno de calda (v1.18.0)
+
+- Novo item em Relatórios: registro de cada calda do turno (ha com atalhos 4/8/12/20/40/60, OS, receita, horário, real acumulado do DJI, temperatura, umidade, vento e Delta T de Stull 2011 com faixa 2–8), sobra do turno anterior e sobra na bomba.
+- Abas OS do turno (taxa = volume ÷ área, insumos somados das caldas — calda com várias OS é dividida igualmente —, erro %), Relatório (mensagem do WhatsApp, informativo e tabela para o Excel, com Copiar) e Turnos (abrir, excluir, fechar turno levando a sobra para o próximo).
+- Turnos salvos no dataset (`cadernoCalda`), sincronizados com a nuvem como o resto (Líder/Gestor gravam; Visualizador só lê). OS sugeridas a partir das OS cadastradas.
+- Testes: `tests/caderno.test.ts` (4), `tests/e2e/caderno_calda.py` (15).
+
 ## PDF sem borda (v1.17.2)
 
 - "Salvar PDF" da Sequência, do Diário e da Programação: a página tem a largura do A4 e a altura proporcional à imagem, que ocupa a folha inteira (sem margem branca); a moldura cinza da imagem caiu de 16 para 8 px. O Mapa de aplicação continua em A4 deitado exato, com margem, para impressão. Testes: `imagem_pdf.py` (10), `mapa_aplicacao.py` (28).
