@@ -335,6 +335,8 @@ export interface Dataset {
   diasParados?: import('./dias').DiaParado[];
   /** Horas em voo informadas pelo app do drone, por drone e período (base do ha/h em voo). */
   voosApp?: import('./vooApp').RegistroVooApp[];
+  /** Caderno de calda: turnos com as caldas preparadas (hectares, OS, clima) e as OS do turno. */
+  cadernoCalda?: import('./cadernoCalda').TurnoCalda[];
   /** Meta e período da safra, independentes das campanhas. */
   safra?: import('./dias').Safra;
   /** 'demo' = dados fictícios; 'propria' = base do usuário (nunca é regenerada automaticamente). */

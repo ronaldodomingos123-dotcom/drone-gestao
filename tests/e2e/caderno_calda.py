@@ -1,0 +1,57 @@
+"""Relatórios → Caderno de calda: começar turno, registrar caldas, OS do turno, texto do WhatsApp,
+salvar no dataset (sobrevive ao recarregar), fechar turno (sobra vira sobra do próximo), celular sem rolagem lateral."""
+import json, pathlib
+from playwright.sync_api import sync_playwright
+URL = pathlib.Path('dist/index.html').resolve().as_uri() + '?modo=local'
+res = []
+def ok(n, c): res.append(bool(c)); print(('PASSOU ' if c else 'FALHOU ') + n)
+with sync_playwright() as p:
+    b = p.chromium.launch(); pg = b.new_page(viewport={'width': 1280, 'height': 900}); er = []; pg.on('pageerror', lambda e: er.append(str(e)))
+    pg.goto(URL + '#/relatorios'); pg.wait_for_selector('.rel-item')
+    ok('item "Caderno de calda" em Relatórios', pg.locator('a.rel-item[href="#/relatorios/caderno"]').count() == 1)
+    pg.click('a.rel-item[href="#/relatorios/caderno"]'); pg.wait_for_selector('[data-a="novo-turno"]')
+    pg.click('[data-a="novo-turno"]'); pg.wait_for_selector('[data-a="nova"]')
+    pg.fill('[data-top="lider"]', 'Ronaldo'); pg.fill('[data-top="taxa"]', '15')
+    pg.click('[data-a="nova"]'); pg.click('[data-a="nova"]')
+    cards = pg.locator('.cad-calda[data-id]')
+    ok('2 caldas criadas', cards.count() == 2)
+    c1 = cards.nth(0)
+    c1.locator('[data-ha="40"]').click()
+    c1 = pg.locator('.cad-calda[data-id]').nth(0)
+    c1.locator('input[data-k="os"]').fill('4325/4326')
+    # digita devagar: o campo não pode perder o foco a cada tecla
+    c1.locator('input[data-k="t"]').fill(''); c1.locator('input[data-k="t"]').type('25', delay=50)
+    c1.locator('input[data-k="ur"]').fill(''); c1.locator('input[data-k="ur"]').type('50', delay=50)
+    ok('foco continua no campo depois de digitar', pg.evaluate("document.activeElement && document.activeElement.dataset.k") == 'ur')
+    dt = c1.locator('[data-dt]').inner_text()
+    ok(f'Delta T calculado na hora ({dt})', dt in ('7,0', '6,9', '7,1'))
+    c2 = pg.locator('.cad-calda[data-id]').nth(1)
+    c2.locator('input[data-k="ha"]').fill('20'); c2.locator('input[data-k="os"]').fill('4326'); c2.locator('input[data-k="real"]').fill('55.5')
+    ok(f'KPI calda preparada = 40 + 20 = 60 ({pg.inner_text("#cad-kMeta")})', pg.inner_text('#cad-kMeta') == '60')
+    ok(f'KPI real aplicado ({pg.inner_text("#cad-kReal")})', pg.inner_text('#cad-kReal') == '55,50')
+    pg.click('[data-aba="os"]'); pg.click('[data-a="add-os"]')
+    tr = pg.locator('.cad-tos tbody tr').first
+    tr.locator('[data-o="os"]').fill('4326'); tr.locator('[data-o="area"]').fill('40'); tr.locator('[data-o="vol"]').fill('600')
+    ok(f'taxa da OS = 600 ÷ 40 = 15,00 ({tr.locator("[data-taxa]").inner_text()})', tr.locator('[data-taxa]').inner_text() == '15,00')
+    # insumos 4326 = metade da calda 1 (40 ha em 4325/4326 → 20) + calda 2 (20 ha em 4326) = 40
+    ok(f'insumos somados das caldas ({tr.locator("[data-o=ins]").get_attribute("placeholder")})', tr.locator('[data-o="ins"]').get_attribute('placeholder') == '40,00')
+    pg.click('[data-aba="rel"]')
+    wa = pg.inner_text('#cad-wa')
+    ok('texto do WhatsApp com título, calda e Delta T', wa.startswith('*RELATÓRIO DE CALDA') and 'RONALDO' in wa and 'Calda pra 40ha' in wa and 'Delta T: 7' in wa)
+    pg.wait_for_timeout(1200)
+    ds = json.loads(pg.evaluate("localStorage.getItem('dap-proto-v1:dataset')"))
+    cad = ds.get('cadernoCalda', [])
+    ok(f'turno salvo no dataset ({len(cad)} turno, {len(cad[0]["caldas"]) if cad else 0} caldas)', len(cad) == 1 and len(cad[0]['caldas']) == 2 and cad[0]['lider'] == 'Ronaldo')
+    pg.reload(); pg.wait_for_selector('#cad-kMeta')
+    ok('depois de recarregar, o turno volta aberto', pg.inner_text('#cad-kMeta') == '60')
+    pg.click('[data-aba="caldas"]'); pg.fill('[data-top="sobraL"]', '90')
+    pg.click('[data-aba="tur"]'); pg.click('[data-a="fechar-turno"]'); pg.click('[data-a="fechar-turno"]')
+    pg.wait_for_selector('[data-top="sobraHa"]')
+    ok(f'turno novo herda a sobra: 90 L ÷ 15 = 6 ha ({pg.input_value("[data-top=sobraHa]")})', pg.input_value('[data-top="sobraHa"]') == '6.00')
+    pg.wait_for_timeout(1200)
+    ds = json.loads(pg.evaluate("localStorage.getItem('dap-proto-v1:dataset')"))
+    ok(f'2 turnos salvos ({len(ds.get("cadernoCalda", []))})', len(ds.get('cadernoCalda', [])) == 2)
+    pg.set_viewport_size({'width': 390, 'height': 800}); pg.wait_for_timeout(300)
+    ok('celular: sem rolagem lateral', pg.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"))
+    ok('sem erros', not er); b.close()
+print(f'{sum(res)}/{len(res)} passaram')

@@ -17,6 +17,7 @@ import { abrirLancarAplicado } from './modules/lancarAplicado';
 import { renderNovaAplicacao } from './modules/novaAplicacao';
 import { renderAeronaves, renderCampanhas, renderColaboradores, renderFazendas, renderOrdens, renderProdutos, renderTurnos } from './modules/cadastros';
 import { renderDiario } from './modules/diario';
+import { renderCaderno } from './modules/caderno';
 import { renderCampo } from './modules/campo';
 import { renderAuditoria } from './modules/auditoria';
 import { alternarConclusaoOS, cancelarOS, editarAeronave, editarCampanha, editarColaborador, editarFazenda, editarOS, editarProduto, editarTalhao, editarTurno, editarUnidade, excluir } from './modules/edicao';
@@ -53,6 +54,7 @@ const MODULOS: Modulo[] = [
   { rota: 'relatorios/ver', titulo: 'Relatório', icone: 'relatorio', grupo: 'Gestão', situacao: 'pronto', render: renderVerRelatorio, menu: false },
   { rota: 'relatorios/sequencia', titulo: 'Sequência de aplicação', icone: 'camadas', grupo: 'Gestão', situacao: 'pronto', render: renderSequencia, menu: false },
   { rota: 'relatorios/diario', titulo: 'Diário de aplicações', icone: 'relatorio', grupo: 'Gestão', situacao: 'pronto', render: renderDiario, menu: false },
+  { rota: 'relatorios/caderno', titulo: 'Caderno de calda', icone: 'produto', grupo: 'Gestão', situacao: 'pronto', render: renderCaderno, menu: false },
   { rota: 'analise', titulo: 'Análise de produtividade', icone: 'velocidade', grupo: 'Gestão', situacao: 'pronto', render: renderAnalise },
   { rota: 'auditoria', titulo: 'Histórico e auditoria', icone: 'historico', grupo: 'Gestão', situacao: 'pronto', render: renderAuditoria },
   { rota: 'configuracoes', titulo: 'Configurações', icone: 'config', grupo: 'Gestão', situacao: 'pronto', render: renderConfiguracoes },

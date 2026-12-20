@@ -25,6 +25,7 @@ export function renderCentralRelatorios(raiz: HTMLElement) {
       <h3 class="sec-tit">Operação do dia a dia</h3>
       ${item('Sequência de aplicação', 'Ordem das fazendas/OS com saldo, andamento, obstáculos e importação (Excel ou PDF da OS)', '#/relatorios/sequencia', 'camadas')}
       ${item('Diário de aplicações', 'Boletim de um dia: horários, clima, fazendas, produtos, drones, progresso e linha do tempo', '#/relatorios/diario')}
+      ${item('Caderno de calda', 'Cada calda do turno (ha, OS, horário, temperatura, umidade, vento e Delta T) e, no fim, o texto do WhatsApp, o informativo por OS e a tabela para o Excel', '#/relatorios/caderno', 'produto')}
       <h3 class="sec-tit">Gerenciais e técnicos</h3>
       ${RELATORIOS.map((r) => item(r.titulo, r.desc, `#/relatorios/ver?id=${r.id}`)).join('')}
     </section>
