@@ -157,9 +157,9 @@ function desenhar(host: HTMLElement) {
     ? `<section class="cartao">${aviso('info', `Nenhuma operação registrada em ${esc(fmtData(dia))}${filtro.turnoId || filtro.liderId ? ' para o turno/líder selecionado' : ''}. Use as setas para ir ao dia com operação mais próximo.`)}</section>`
     : `
     <section class="cartao dia-linha">
-      <div class="dia-kpi"><span class="dia-ic">${icone('relogio', 18)}</span><div><span class="dia-rot">Hora inicial</span><b>${esc(hhmm(r.inicioMin))}</b><small>Início das atividades</small></div></div>
-      <div class="dia-kpi"><span class="dia-ic laranja">${icone('relogio', 18)}</span><div><span class="dia-rot">Hora final</span><b>${esc(hhmm(r.fimMin))}${r.fimMin !== null && r.fimMin >= 1440 ? '<small> +1 dia</small>' : ''}</b><small>Término das atividades</small></div></div>
-      <div class="dia-kpi"><span class="dia-ic">${icone('velocidade', 18)}</span><div><span class="dia-rot">Jornada</span><b>${esc(formatarDuracao(r.jornadaMin))}</b><small>Do 1º início ao último fim</small></div></div>
+      <div class="dia-kpi"><span class="dia-ic">${icone('relogio', 18)}</span><div><span class="dia-rot">Hora inicial</span><b>${esc(hhmm(r.inicioMin))}</b><small class="dia-exp">Início das atividades</small></div></div>
+      <div class="dia-kpi"><span class="dia-ic laranja">${icone('relogio', 18)}</span><div><span class="dia-rot">Hora final</span><b>${esc(hhmm(r.fimMin))}${r.fimMin !== null && r.fimMin >= 1440 ? '<small> +1 dia</small>' : ''}</b><small class="dia-exp">Término das atividades</small></div></div>
+      <div class="dia-kpi"><span class="dia-ic">${icone('velocidade', 18)}</span><div><span class="dia-rot">Jornada</span><b>${esc(formatarDuracao(r.jornadaMin))}</b><small class="dia-exp">Do 1º início ao último fim</small></div></div>
       <div class="dia-kpi"><span class="dia-ic verde">${icone('area', 18)}</span><div><span class="dia-rot">Aplicação do dia</span><b>${esc(fmtNum(r.areaDia, 1))}<small>ha</small></b><small>meta ${esc(fmtNum(meta, 0))} ha · ${esc(fmtPct(pctMeta, 0))}</small></div></div>
       <div class="dia-kpi"><span class="dia-ic">${icone('aplicacao', 18)}</span><div><span class="dia-rot">ha/h efetivo da frente</span><b>${esc(fmtNum(prodEf, 2))}<small>ha/h</small></b><small>área ÷ ${esc(formatarDuracao(r.minEfetivoOperacao))} com algum drone aplicando · efetivo por drone ${esc(fmtNum(prodEfDrone, 2))}${prodVoo !== null ? ` · em voo por drone ${esc(fmtNum(prodVoo, 2))} (meta ${esc(fmtNum(ds.metas.haHoraDrone, 0))})` : ''}</small></div></div>
       <div class="dia-kpi"><span class="dia-ic">${icone('parada', 18)}</span><div><span class="dia-rot">ha/h da jornada da frente</span><b>${esc(fmtNum(prodJornada, 2))}<small>ha/h</small></b><small>área ÷ jornada no relógio (${esc(formatarDuracao(r.jornadaMin))}, com paradas) · frente parada ${esc(formatarDuracao(Math.max(0, r.jornadaMin - r.minEfetivoOperacao)))}</small></div></div>
@@ -204,12 +204,12 @@ function desenhar(host: HTMLElement) {
 
     ${blocoTempoDrones(tempoPorDrone(ds, r.ops, dia, (op) => somaParadasMin(idx.paradasPorOp.get(op.id) ?? []), jornadaFrente), ds.metas.haHoraDrone)}
 
-    <div class="dia-dupla inv">
-      <section class="cartao">
+    <div class="dia-dupla inv dia-final">
+      <section class="cartao dia-obs-sec" ${r.observacoes.length ? '' : 'data-vazio'}>
         <header class="cartao-cab"><div><h2 class="dia-tit">${icone('info', 16)} Observações</h2><p>Anomalias, ocorrências e avisos do dia</p></div>${podeGravar() && r.ops.length ? `<button class="btn btn-sec btn-peq" data-obs-nova data-sem-exportar>${icone('mais', 14)} Adicionar observação</button>` : ''}</header>
         ${r.observacoes.length ? `<ul class="dia-obs">${r.observacoes.map((o, i) => `<li><b>${esc(o.aeronave)}</b> ${esc(o.texto)}${podeGravar() ? `<span class="dia-obs-acoes" data-sem-exportar><button class="btn-icone" data-obs-editar="${i}" title="Editar observação" aria-label="Editar observação">${icone('config', 13)}</button><button class="btn-icone" data-obs-excluir="${i}" title="Excluir observação" aria-label="Excluir observação">${icone('lixo', 13)}</button></span>` : ''}</li>`).join('')}</ul>` : '<p class="vazio-txt">Sem observações digitadas neste dia.</p>'}
       </section>
-      <section class="cartao">
+      <section class="cartao dia-tl-sec">
         <header class="cartao-cab"><div><h2 class="dia-tit">${icone('historico', 16)} Linha do tempo</h2><p>Gerada das paradas registradas · abastecimentos omitidos${podeGravar() ? '<span class="dia-dica" data-sem-exportar> · toque num evento para editar ou excluir</span>' : ''}</p></div>${podeGravar() && r.ops.some((o) => o.status !== 'impedida_clima') ? `<button class="btn btn-sec btn-peq" data-ev-nova data-sem-exportar>${icone('mais', 14)} Adicionar parada</button>` : ''}</header>
         <div class="dia-tempo ${podeGravar() ? 'editavel' : ''}">${r.eventos.map((ev, i) => `<div class="ev ev-${ev.tipo} ${ev.climatico ? 'ev-clima' : ''}" ${podeGravar() && ev.tipo !== 'impedida' ? `data-ev-editar="${i}" role="button" tabindex="0" title="Editar ou excluir"` : ''}>${podeGravar() && ev.tipo !== 'impedida' ? `<span class="ev-editar" data-sem-exportar aria-hidden="true">${icone('config', 12)}</span>` : ''}<span class="ev-ic">${icone(ev.tipo === 'inicio' ? 'dir' : ev.tipo === 'fim' ? 'ok' : ev.tipo === 'retomada' ? 'restaurar' : ev.tipo === 'impedida' ? 'alerta' : 'parada', 15)}</span><b>${esc(ev.hora)}</b><small>${esc(ev.aeronave)}</small><span class="ev-txt">${esc(ev.texto)}</span></div>`).join('')}</div>
       </section>
@@ -241,7 +241,7 @@ function desenhar(host: HTMLElement) {
       ${botoesExportar()}
     </div>
     ${corpo}
-    <p class="nota">${estado.ds.origemBase === 'propria' ? '' : 'Dados fictícios (demonstração). '}Dia da operação = dia em que começou (aplicação noturna que passa da meia-noite conta no dia de início).</p>`;
+    <p class="nota dia-nota">${estado.ds.origemBase === 'propria' ? '' : 'Dados fictícios (demonstração). '}Dia da operação = dia em que começou (aplicação noturna que passa da meia-noite conta no dia de início).</p>`;
 }
 
 /** Clima da estação meteorológica para cada operação do dia (só aparece se houver estação ligada). */

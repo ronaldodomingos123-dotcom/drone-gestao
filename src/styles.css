@@ -1354,3 +1354,10 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 .cad-x { grid-row: span 2; border: 0; background: none; color: #c0392b; font-size: 20px; min-width: 40px; min-height: 40px; cursor: pointer; }
 .cad-kpis .kpi b { display: block; font-size: 26px; margin: 2px 0; } .cad-kpis .kpi small { color: var(--texto-3); font-size: 12px; }
 @media (max-width: 640px) { .cad-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Diário na imagem/PDF: só até o tempo de cada drone — sem linha do tempo, sem textos explicativos e sem a nota do rodapé
+   (tudo continua na tela). Observações só entram se houver alguma digitada. */
+#diario.exportando .dia-tl-sec, #diario.exportando .dia-obs-sec[data-vazio], #diario.exportando .dia-nota,
+#diario.exportando .cartao-cab p, #diario.exportando .pc-nota, #diario.exportando .dia-exp, #diario.exportando .dia-cab-tit p { display: none !important; }
+#diario.exportando .dia-dupla.inv.dia-final { grid-template-columns: 1fr !important; }
+#diario.exportando .dia-final:not(:has(.dia-obs-sec:not([data-vazio]))) { display: none; }
