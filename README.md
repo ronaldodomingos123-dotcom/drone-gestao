@@ -157,6 +157,10 @@ scripts/       build (arquivo único) e execução de testes
 - O projeto grátis do Supabase pausa após cerca de 1 semana sem uso (reativar no painel).
 - Ainda não testado contra o projeto real a partir deste ambiente (a rede daqui não alcança o Supabase): o botão "Testar segurança da nuvem" faz essa conferência no navegador do usuário.
 
+## Diário mais enxuto na imagem/PDF (v1.18.1)
+
+- "Exportar imagem" e "Exportar PDF" do Diário vão só até "Para onde foi o tempo de cada drone": saem a linha do tempo, a nota do rodapé, os subtítulos explicativos das seções, as legendas dos cartões (início/término/jornada) e as fórmulas dos cartões de ha/h. Observações só entram se houver alguma digitada. Os cartões do resumo operacional ocupam a largura toda. Na tela nada muda. Com os dados de 17/12, a página do PDF ficou ~27% mais curta.
+
 ## Relatórios → Caderno de calda (v1.18.0)
 
 - Novo item em Relatórios: registro de cada calda do turno (ha com atalhos 4/8/12/20/40/60, OS, receita, horário, real acumulado do DJI, temperatura, umidade, vento e Delta T de Stull 2011 com faixa 2–8), sobra do turno anterior e sobra na bomba.
