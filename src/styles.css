@@ -1361,3 +1361,5 @@ body.acesso-bloqueado .lateral nav, body.acesso-bloqueado .barra-inferior, body.
 #diario.exportando .cartao-cab p, #diario.exportando .pc-nota, #diario.exportando .dia-exp, #diario.exportando .dia-cab-tit p { display: none !important; }
 #diario.exportando .dia-dupla.inv.dia-final { grid-template-columns: 1fr !important; }
 #diario.exportando .dia-final:not(:has(.dia-obs-sec:not([data-vazio]))) { display: none; }
+/* Diário na imagem/PDF: cartões do resumo operacional ocupam a largura toda */
+#diario.exportando .dia-drones { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
